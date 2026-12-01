@@ -1,11 +1,15 @@
+import { useEffect, useState } from 'react';
 import type { Page } from '../types.ts';
 import { pageIssues } from '../lib/editing.ts';
+import type { ExportFormat } from '../lib/exportFormats.ts';
 import type { ExportLook } from '../lib/exportHtml.ts';
 
 interface Props {
   pages: Page[];
   /** The title will be replaced by the first heading in the notes (it's the file name). */
   titleFromHeading: boolean;
+  format: ExportFormat;
+  onFormat: (format: ExportFormat) => void;
   pageMarkers: boolean;
   onPageMarkers: (on: boolean) => void;
   /** Classic (one column) or cards (3.2). */
@@ -15,25 +19,54 @@ interface Props {
   sourceFile: string | null;
   linkSource: boolean;
   onLinkSource: (on: boolean) => void;
+  offlineMath: boolean;
+  onOfflineMath: (on: boolean) => void;
+  exporting?: boolean;
   onDownload: () => void;
-  /** Close the dialog and show this page (and figure). */
-  onGoTo: (pageId: string, figure?: number) => void;
+  onCopyLms?: () => Promise<boolean>;
+  /** Close the dialog and show this page (and figure or block). */
+  onGoTo: (pageId: string, figure?: number, block?: number) => void;
 }
 
-/** The export step (2.1): a checklist of what still needs a look, then Download. */
+const FORMAT_HINTS: Record<ExportFormat, string> = {
+  html: 'Self-contained accessible web page with MathJax 3 equations and expandable figure descriptions.',
+  lms: 'Inline-styled HTML snippet (no <head> or <script>) ready to paste into the Canvas, Brightspace, or Moodle HTML editor.',
+  tex: 'Overleaf-compilable LaTeX (.tex) article with equations, tables, ink colors, and figure captions.',
+  md: 'Clean portable Markdown (.md) with standard $…$ / $$…$$ math for Quarto, JupyterBook, or Obsidian.',
+};
+
+const DOWNLOAD_LABEL: Record<ExportFormat, string> = {
+  html: 'Download HTML',
+  lms: 'Download LMS HTML',
+  tex: 'Download .tex',
+  md: 'Download .md',
+};
+
+/** The export step (2.1): a checklist of what still needs a look, then Download / Copy. */
 export function ExportPanel(props: Props) {
-  const { pages, titleFromHeading, pageMarkers, onPageMarkers, onDownload, onGoTo } = props;
-  const { look, onLook, sourceFile, linkSource, onLinkSource } = props;
+  const { pages, titleFromHeading, format, onFormat, pageMarkers, onPageMarkers, onDownload, onCopyLms, onGoTo } = props;
+  const { look, onLook, sourceFile, linkSource, onLinkSource, offlineMath, onOfflineMath, exporting } = props;
+  const [copied, setCopied] = useState(false);
+  useEffect(() => setCopied(false), [format]);
+
   const done = pages.filter((p) => p.status === 'done');
   const notDone = pages.length - done.length;
   const items = done.flatMap((p) => pageIssues(p).map((issue) => ({ page: p, n: pages.indexOf(p) + 1, issue })));
   const missingAlt = items.filter((i) => i.issue.kind === 'alt-missing').length;
 
+  const copyLms = async () => {
+    if (!onCopyLms) return;
+    if (await onCopyLms()) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    }
+  };
+
   return (
     <div className="export">
       <p>
         {done.length
-          ? `Exports ${done.length} converted page${done.length > 1 ? 's' : ''} as one HTML file.`
+          ? `Exports ${done.length} converted page${done.length > 1 ? 's' : ''}.`
           : 'No page is converted yet, so there is nothing to export.'}
         {notDone > 0 && ` ${notDone} page${notDone > 1 ? 's' : ''} not converted will be left out.`}
       </p>
@@ -48,7 +81,7 @@ export function ExportPanel(props: Props) {
         <ul className="checklist">
           {items.map(({ page, n, issue }, k) => (
             <li key={k}>
-              <button type="button" className="link" onClick={() => onGoTo(page.id, issue.figure)}>
+              <button type="button" className="link" onClick={() => onGoTo(page.id, issue.figure, issue.block)}>
                 Page {n}
               </button>
               :{' '}
@@ -65,35 +98,78 @@ export function ExportPanel(props: Props) {
         </p>
       )}
 
-      <h3 id="look-h">Look</h3>
-      <div className="seg" role="group" aria-labelledby="look-h">
-        <button type="button" aria-pressed={look === 'cards'} onClick={() => onLook('cards')}>
-          Page cards
+      <h3 id="format-h">Format</h3>
+      <div className="seg" role="group" aria-labelledby="format-h">
+        <button type="button" aria-pressed={format === 'html'} onClick={() => onFormat('html')}>
+          HTML web page
         </button>
-        <button type="button" aria-pressed={look === 'classic'} onClick={() => onLook('classic')}>
-          Classic
+        <button type="button" aria-pressed={format === 'lms'} onClick={() => onFormat('lms')}>
+          Canvas / LMS
+        </button>
+        <button type="button" aria-pressed={format === 'tex'} onClick={() => onFormat('tex')}>
+          LaTeX (.tex)
+        </button>
+        <button type="button" aria-pressed={format === 'md'} onClick={() => onFormat('md')}>
+          Markdown (.md)
         </button>
       </div>
-      <p className="hint">
-        {look === 'cards'
-          ? 'Each page of your notes on its own card, with a page badge, figure captions, and a “Detailed description” under each figure that has one. Prints one card per letter-size sheet.'
-          : 'One continuous column of text, as in earlier versions.'}
-      </p>
+      <p className="hint">{FORMAT_HINTS[format]}</p>
+
+      {format === 'html' && (
+        <>
+          <h3 id="look-h">Look</h3>
+          <div className="seg" role="group" aria-labelledby="look-h">
+            <button type="button" aria-pressed={look === 'cards'} onClick={() => onLook('cards')}>
+              Page cards
+            </button>
+            <button type="button" aria-pressed={look === 'classic'} onClick={() => onLook('classic')}>
+              Classic
+            </button>
+          </div>
+          <p className="hint">
+            {look === 'cards'
+              ? 'Each page of your notes on its own card, with a page badge, figure captions, and a “Detailed description” under each figure that has one. Prints one card per letter-size sheet.'
+              : 'One continuous column of text, as in earlier versions.'}
+          </p>
+        </>
+      )}
+
       <div className="checks">
         <label>
           <input type="checkbox" checked={pageMarkers} onChange={(e) => onPageMarkers(e.target.checked)} />{' '}
-          {look === 'cards' ? 'Show page badges (Page 1 of 3)' : 'Mark page boundaries'}
+          {format === 'html' && look === 'cards'
+            ? 'Show page badges (Page 1 of 3)'
+            : format === 'lms'
+              ? 'Show page badges (Page 1 of 3)'
+              : 'Mark page boundaries'}
         </label>
-        {look === 'cards' && sourceFile && (
+        {format === 'html' && look === 'cards' && sourceFile && (
           <label>
             <input type="checkbox" checked={linkSource} onChange={(e) => onLinkSource(e.target.checked)} /> Link to the original (
             {sourceFile}) at the top. Put that file in the same folder as the HTML.
           </label>
         )}
+        {format === 'html' && (
+          <label>
+            <input type="checkbox" checked={offlineMath} onChange={(e) => onOfflineMath(e.target.checked)} /> Work offline
+            (pre-render equations into the file so no internet connection is needed to view)
+          </label>
+        )}
       </div>
+
       <div className="actions">
-        <button type="button" className="primary" onClick={onDownload} disabled={!done.length}>
-          Download HTML
+        {format === 'lms' && onCopyLms && (
+          <button type="button" className="primary" onClick={() => void copyLms()} disabled={!done.length || exporting}>
+            {copied ? 'Copied for Canvas / LMS!' : 'Copy for Canvas / LMS'}
+          </button>
+        )}
+        <button
+          type="button"
+          className={format === 'lms' ? undefined : 'primary'}
+          onClick={onDownload}
+          disabled={!done.length || exporting}
+        >
+          {format === 'html' && exporting ? 'Preparing offline equations…' : DOWNLOAD_LABEL[format]}
         </button>
       </div>
     </div>

@@ -56,6 +56,18 @@ assert.deepEqual(latexWarnings('$\\frac{a}{b}$'), []);
 assert(latexWarnings('$\\frac{a}{b$').length === 1);
 assert(latexWarnings('$$\\left( x $$').some((w) => w.includes('left')));
 
+/* inline $...$ containing \begin{bmatrix} / \begin{cases} / \begin{aligned} */
+const inlineMatrix = "check it w/ $\\vec{x}' = \\begin{bmatrix} -3 & 1 \\\\\n2 & -2 \\end{bmatrix} \\vec{x}$";
+const inlineMatrixHtml = markdownToHtml(inlineMatrix, { figure: () => '' });
+assert(!inlineMatrixHtml.includes('\u0001') && !inlineMatrixHtml.includes('\u0002'), 'no leftover math placeholder inside inline $...$');
+assert(inlineMatrixHtml.includes("\\(\\vec{x}' = \\begin{bmatrix} -3 &amp; 1 \\\\"), 'keeps bmatrix inside single inline \\(...\\)');
+assert(inlineMatrixHtml.includes('\\end{bmatrix} \\vec{x}\\)'), 'closes inline math cleanly');
+assert.deepEqual(latexWarnings(inlineMatrix), [], 'no stray-$ warning on inline matrix');
+
+const inlineAlign = 'system $\\begin{align} x &= 1 \\\\ y &= 2 \\end{align}$ done';
+assert(markdownToHtml(inlineAlign, { figure: () => '' }).includes('\\(\\begin{aligned}'), 'normalizes align to aligned inside single $...$');
+assert(markdownToHtml('\\begin{bmatrix} 1 & 2 \\end{bmatrix}', { figure: () => '' }).includes('<div class="math-display">\\[\\begin{bmatrix}'), 'bare matrix outside $ still renders as display');
+
 const loop = 'Start text. ' + 'x = 1 + 1\n'.repeat(60);
 assert(isLooping(loop), 'detect loop');
 assert(!isLooping('Normal varied text about calculus and limits. ' + 'abcdefghij'.split('').join(' ').repeat(3) + ' More different words here to fill it out over four hundred characters total for testing purposes, honestly. And more varied text so that nothing repeats exactly in a periodic way at the end of the string. The end is here now.'));

@@ -1,7 +1,9 @@
 import type { ModelInfo, Provider, Settings } from '../types.ts';
 import * as ollama from './ollama.ts';
 import * as genai from './genai.ts';
-import type { ChatRequest } from './ollama.ts';
+import { VISION_NAME, type ChatRequest } from './ollama.ts';
+
+export { VISION_NAME };
 
 /**
  * One door to the model (3.0): local Ollama or Purdue GenAI Studio. The pipeline only
@@ -23,19 +25,77 @@ export function endpoint(s: Pick<Settings, 'provider' | 'baseUrl'>): { provider:
   return s.provider === 'genai' ? { provider: 'genai', baseUrl: GENAI_URL } : { provider: 'ollama', baseUrl: s.baseUrl };
 }
 
-export function listModels(s: Pick<Settings, 'provider' | 'baseUrl'>): Promise<ModelInfo[]> {
+export function listModels(s: Pick<Settings, 'provider' | 'baseUrl'>, apiKey?: string): Promise<ModelInfo[]> {
   const e = endpoint(s);
-  return e.provider === 'genai' ? genai.listModels(e.baseUrl) : ollama.listModels(e.baseUrl);
+  return e.provider === 'genai' ? genai.listModels(e.baseUrl, apiKey) : ollama.listModels(e.baseUrl);
 }
 
 export function chat(req: ChatRequest): Promise<string> {
   return req.provider === 'genai' ? genai.chat(req) : ollama.chat(req);
 }
 
-/** Hosted lists don't always say which models read images; these names usually do. */
-const VISION_NAME = /vl\b|vision|llava|pixtral|gemma-?[34]|qwen3\.[5-9]|qwen-?2\.5-?vl|minicpm-v|mistral-small/i;
+/** Releases the loaded Ollama model from memory (`keep_alive: 0`). Returns false for GenAI or unreachable Ollama. */
+export function unloadModel(s: Pick<Settings, 'provider' | 'baseUrl' | 'model'>): Promise<boolean> {
+  if (s.provider === 'genai' || !s.model) return Promise.resolve(false);
+  return ollama.unloadModel(endpoint(s).baseUrl, s.model);
+}
 
-/** The model to select when the current one isn't available. */
+/** LightOnOCR models expect native empty/grounding prompts rather than instruction chat prompts. */
+export const isLightOnOcrModel = (model: string): boolean => /lightonocr/i.test(model);
+
+/** Compact <=3B edge models where thinking slows down generation or causes repetition loops. */
+export const isSmallEdgeModel = (model: string, sizeGB?: number): boolean =>
+  /\b(?:0\.8b|1b|1\.5b|2b|3b|e2b)\b/i.test(model) || (typeof sizeGB === 'number' && sizeGB > 0 && sizeGB < 2.8);
+
+const EVERYDAY_MODEL_PRIORITY: RegExp[] = [
+  /^qwen3\.5:4b(?:-mlx)?\b/i,
+  /^qwen3-vl:4b-instruct(?:-q4_k_m)?\b/i,
+  /^qwen3-vl:4b\b/i,
+  /^qwen2\.5vl:3b\b/i,
+];
+
+/** The model to select when the current one isn't available, preferring everyday models in priority order. */
 export function pickModel(list: ModelInfo[]): string {
-  return (list.find((m) => m.vision === true) ?? list.find((m) => m.vision !== false && VISION_NAME.test(m.name)) ?? list.find((m) => m.vision !== false) ?? list[0])?.name ?? '';
+  for (const pat of EVERYDAY_MODEL_PRIORITY) {
+    const hit = list.find((m) => m.vision !== false && pat.test(m.name));
+    if (hit) return hit.name;
+  }
+  return (
+    list.find((m) => m.vision === true) ??
+    list.find((m) => m.vision !== false && VISION_NAME.test(m.name)) ??
+    list.find((m) => m.vision !== false) ??
+    list[0]
+  )?.name ?? '';
+}
+
+export type ModelTask =
+  | 'transcribe'
+  | 'reread'
+  | 'locate'
+  | 'shortAlt'
+  | 'describe'
+  | 'redrawAuto'
+  | 'redrawRepair'
+  | 'redrawManual';
+
+/**
+ * Per-task Ollama `think` policy (`true`, `false`, or `undefined` to omit):
+ * - Perceptual OCR (`transcribe`, `reread`), tiny budget (`shortAlt`), and strict JSON-schema
+ *   tasks (`locate`, `describe`) disable thinking (`false`) on thinking-capable models.
+ * - LightOnOCR-3 always forces `false`.
+ * - <=3B edge models (`qwen2.5vl:3b`, `qwen3.5:2b-mlx`, `ministral-3:3b`, `gemma4:e2b-it-qat`) keep thinking `false`.
+ * - >=3.5B thinking models (`qwen3.5:4b-mlx`, 8B+) keep Round 1 auto-redraw fast (`false`), and
+ *   enable `think: true` on `redrawRepair` (Round 2 diagnostics) and interactive `redrawManual`.
+ */
+export function resolveTaskThink(
+  task: ModelTask,
+  opts: { model: string; supportsThinking: boolean; sizeGB?: number; provider?: Provider },
+): boolean | undefined {
+  if (opts.provider === 'genai') return undefined;
+  if (isLightOnOcrModel(opts.model)) return false;
+  if (!opts.supportsThinking) return undefined;
+  if (task === 'redrawRepair' || task === 'redrawManual') {
+    return !isSmallEdgeModel(opts.model, opts.sizeGB);
+  }
+  return false;
 }
