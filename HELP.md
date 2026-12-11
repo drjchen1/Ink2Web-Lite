@@ -1,6 +1,6 @@
 # Ink2Web Lite: User Guide
 
-This guide covers everyday use of **Ink2Web Lite 3.5.1**. For installation, model setup, and developer documentation, see [README.md](README.md) and [docs/REDRAW.md](docs/REDRAW.md).
+This guide covers everyday use of **Ink2Web Lite 3.6.0**. For installation, model setup, and developer documentation, see [README.md](README.md) and [docs/REDRAW.md](docs/REDRAW.md).
 
 > **Your work saves automatically** in this browser on this computer. To back up a copy or move work to another computer or browser, click **Save** in the top bar to download a `.ink2web.json` project file. See [Saving your work](#8-saving-your-work).
 
@@ -238,7 +238,7 @@ Click any figure in the document, its crop box on the original image, or its bad
 
 ### Redrawing figures from the math
 
-Ink2Web Lite 3.5.1 uses the **Clean-Slate Redraw v2** engine to turn hand-drawn calculus, ODE, signals/systems, and schematic diagrams into exact inline SVGs with computed alt text — while **always keeping your cropped original sketch one click away**. Check **Overlay sketch** (with the opacity slider) above the redrawn SVG to inspect your original handwriting transparently behind the computed plot. (If the page was transcribed with an OCR-only model such as `LightOnOCR-3`, switch the top-bar model to a general VLM like `qwen3.5:4b-mlx` or `qwen3-vl:4b-instruct-q4_K_M` to run **Redraw with the model** in place.)
+Ink2Web Lite 3.6 uses the **Clean-Slate Redraw v2** engine to turn hand-drawn calculus, ODE, signals/systems, and schematic diagrams into exact inline SVGs with computed alt text — while **always keeping your cropped original sketch one click away**. Check **Overlay sketch** (with the opacity slider) above the redrawn SVG to inspect your original handwriting transparently behind the computed plot. (If the page was transcribed with an OCR-only model such as `LightOnOCR-3`, switch the top-bar model to a general VLM like `qwen3.5:4b-mlx` or `qwen3-vl:4b-instruct-q4_K_M` to run **Redraw with the model** in place.)
 
 #### Automatic vs Manual Redraw
 

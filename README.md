@@ -9,7 +9,7 @@ By default, everything runs **locally on your own computer** using a vision mode
 - **Runs on everyday hardware** — works with any Ollama vision model and is recommended in order for 3B–4B everyday local models (`qwen3.5:4b-mlx`, `qwen3-vl:4b-instruct-q4_K_M`, `qwen2.5vl:3b`) on 8 GB and 16 GB+ laptops, with optional support for larger local models or **[Purdue GenAI Studio](#purdue-genai-studio-optional)**.
 - **Human-in-the-loop editing** — Ink2Web Lite prepares a faithful first draft; you inspect beside the original, click any paragraph, equation, or figure to refine it, and export when ready.
 
-Version **3.5.1** · User guide: **[HELP.md](HELP.md)** · Redraw engine reference: **[docs/REDRAW.md](docs/REDRAW.md)**
+Version **3.6.0** · User guide: **[HELP.md](HELP.md)** · Redraw engine reference: **[docs/REDRAW.md](docs/REDRAW.md)** · Training-set tools: **[docs/TRAINSET.md](docs/TRAINSET.md)**
 
 ---
 
@@ -33,7 +33,7 @@ Version **3.5.1** · User guide: **[HELP.md](HELP.md)** · Redraw engine referen
 
 | Tool | Version | Purpose |
 |---|---|---|
-| [Node.js](https://nodejs.org) | 20.19+ (22 LTS recommended; `>= 22.6` for `--experimental-strip-types` tests) | Runs the dev server, proxy, build, and tests |
+| [Node.js](https://nodejs.org) | 22.6+ (the CLI, training-set tools, and tests run TypeScript directly with `--experimental-strip-types`) | Runs the dev server, proxy, build, and tests |
 | [Ollama](https://ollama.com/download) | Current release | Runs local vision models |
 | Vision model | See [Recommended Models](#recommended-models) | Reads handwritten pages and figures |
 
@@ -145,6 +145,12 @@ If you have access to [Purdue GenAI Studio](https://genai.rcac.purdue.edu), you 
 ---
 
 ## What's New
+
+### 3.6.0
+- **Training-set tools (`npm run trainset`, [docs/TRAINSET.md](docs/TRAINSET.md)):** build a page-level fine-tuning data set for a small local model. A GenAI Studio "teacher" corrects the local model's draft while looking at the page (`teach`), you check the result in the app, and `collect` stores student / teacher / checked versions with correction counts. `freeze-test` fixes a never-trained-on test set, `score` measures any model on it (corrections per page, character error rate), and `export-mlx` writes train/valid/test JSONL (plus optional DPO/ORPO preference pairs) for LoRA fine-tuning with `mlx-vlm`.
+- **Fix:** when the model mentioned more figures than the ink detector found, every unmatched figure was dropped as soon as one unmatched drawing existed, so a figure could silently disappear. Now only as many are replaced as there are drawings to stand in for them; the rest are kept for review.
+- **Fix:** a thinking model that got stuck in a reasoning loop before answering returned an empty answer silently; it now reports the problem, and the stream is cancelled so the model stops generating. Stray non-JSON lines in Ollama's stream are skipped instead of failing the page.
+- **Type checking now covers the CLI and tests** (`tsconfig.node.json`; two type errors fixed). Added `@types/node`; `engines` now requires Node 22.6+, matching the scripts.
 
 ### 3.5.1
 - **Scan & Phone-Photo Cleanup (Zero AI Cost):** Added **↻ Rotate** (`Shift+click` counter-clockwise) in the page header (rotating figure crops & boxes together and persisting to IndexedDB), local background illumination normalization (`estimateLocalPaper` + upgraded `enhancePixels` shared across browser and CLI) so desk-lamp/hand shadows become crisp white while preserving ink hues, and stroke-preserving ruled-line removal in `buildInkMap`.
@@ -263,7 +269,7 @@ src/
       v2/                             Clean-Slate Redraw v2 modules
         latexExpr.ts, eqMenu.ts, mathSvg.ts, scene.ts, sketchCv.ts,
         evaluate.ts, describeScene.ts, render.ts, converseV2.ts
-tests/                                22 automated test suites (Node + TypeScript)
+tests/                                23 automated test suites (Node + TypeScript)
 ```
 
 ---
@@ -271,9 +277,10 @@ tests/                                22 automated test suites (Node + TypeScrip
 ## Development & Testing
 
 ```bash
-npm test          # Runs all 22 Node test suites (--experimental-strip-types; requires Node 22.6+)
+npm test          # Runs all 23 Node test suites (--experimental-strip-types; requires Node 22.6+)
 npm run convert   # Runs the headless batch CLI (pass -- --help for flags)
-npm run typecheck # Runs tsc --noEmit
+npm run trainset  # Training-set tools for fine-tuning a small model (pass -- help; see docs/TRAINSET.md)
+npm run typecheck # Type-checks the app (tsconfig.json) and the CLI, lib, and tests (tsconfig.node.json)
 npm run build     # Type-checks and builds production bundle into dist/
 ```
 

@@ -91,7 +91,7 @@ import type { InkMap } from '../src/lib/layout.ts';
 {
   for (let i = 0; i < EXAMPLES.length; i++) {
     const ex = EXAMPLES[i];
-    const scene = upgradeV1ToScene(ex.spec);
+    const scene = upgradeV1ToScene(ex.spec as Parameters<typeof upgradeV1ToScene>[0]);
     const dsl = formatSceneDsl(scene);
     const reparsed = parseSceneDsl(dsl);
     assert.ok(reparsed.scene && reparsed.scene !== 'image', `example ${i} (${ex.name}) round-trips through Line-DSL`);

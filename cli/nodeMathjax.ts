@@ -28,7 +28,7 @@ let mjPromise: Promise<MathJaxNode> | null = null;
 
 function getMathJax(): Promise<MathJaxNode> {
   if (!mjPromise) {
-    mjPromise = (import('mathjax') as Promise<{ default: { init: (cfg: Record<string, unknown>) => Promise<MathJaxNode> } }>).then(
+    mjPromise = ((import('mathjax') as unknown) as Promise<{ default: { init: (cfg: Record<string, unknown>) => Promise<MathJaxNode> } }>).then(
       (m) =>
         m.default.init({
           loader: { load: ['input/tex', 'output/svg', '[tex]/mathtools', 'a11y/assistive-mml'] },

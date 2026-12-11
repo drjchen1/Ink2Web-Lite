@@ -179,11 +179,18 @@ export async function convertPage(
   const drafts: Draft[] = [];
   const dropped: number[] = [];
 
+  // A model figure with no matching drawing is dropped only while there are unmatched
+  // detected drawings left to stand in for it (each is described directly below). Any
+  // beyond that are kept for review, so a figure is never silently lost (3.6.0).
+  let spare = extra.length;
   descriptions.forEach((alt, i) => {
     const id = i + 1;
     const r = assigned[i];
     if (r >= 0) drafts.push({ id, box: regions[r], alt, needsReview: false, autoDetected: false, placed: true });
-    else if (extra.length) dropped.push(id); // the detector found it; it gets described directly below
+    else if (spare > 0) {
+      spare--;
+      dropped.push(id); // the detector found it; it gets described directly below
+    }
     else
       drafts.push({
         id,

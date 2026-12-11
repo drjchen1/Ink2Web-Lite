@@ -214,12 +214,21 @@ export async function chat(req: ChatRequest): Promise<string> {
 
   const handleLine = (line: string): boolean => {
     if (!line.trim()) return true;
-    const msg = JSON.parse(line) as { message?: { content?: string; thinking?: string }; error?: string; done?: boolean };
+    let msg: { message?: { content?: string; thinking?: string }; error?: string; done?: boolean };
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return true; // a stray non-JSON line (proxy keep-alive etc.): skip it rather than fail the page
+    }
     if (msg.error) throw new OllamaError(msg.error);
     const thinkChunk = msg.message?.thinking ?? '';
     if (thinkChunk) {
       thinkingText += thinkChunk;
-      if (thinkVal === true && thinkingText.length > 800 && isLoopingThinking(thinkingText)) return false;
+      if (thinkVal === true && thinkingText.length > 800 && isLoopingThinking(thinkingText)) {
+        // Stuck before writing any answer: say so instead of returning an empty answer (3.6.0).
+        if (!full.trim()) throw new OllamaError(`${req.model} got stuck repeating itself while thinking. Try again, or turn thinking off for this task.`);
+        return false;
+      }
     }
     const chunk = msg.message?.content ?? '';
     if (chunk) {
@@ -245,6 +254,9 @@ export async function chat(req: ChatRequest): Promise<string> {
       }
     }
     handleLine(buffer);
+  } catch (e) {
+    await reader.cancel().catch(() => undefined); // stop the model generating into the void
+    throw e;
   } finally {
     reader.releaseLock?.();
   }
