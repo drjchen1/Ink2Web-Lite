@@ -57,6 +57,7 @@ Version **3.6.0** · User guide: **[HELP.md](HELP.md)** · Redraw engine referen
 
 ```bash
 git clone https://github.com/drjchen1/Ink2Web-Lite
+cd Ink2Web-Lite
 npm install
 npm run dev
 ```
