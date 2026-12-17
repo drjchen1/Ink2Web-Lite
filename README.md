@@ -53,9 +53,10 @@ Version **3.6.0** · User guide: **[HELP.md](HELP.md)** · Redraw engine referen
   ollama pull qwen2.5vl:3b
   ```
 
-### 2. Run Ink2Web Lite
+### 2. Download/clone and Run Ink2Web Lite
 
 ```bash
+git clone https://github.com/drjchen1/Ink2Web-Lite
 npm install
 npm run dev
 ```
