@@ -36,6 +36,8 @@ interface Props {
   redrawBlocked: string;
   /** Asks the model for a short title (alt text) and a detailed description (3.2). */
   onDescribe: (signal: AbortSignal) => Promise<FigureDescription | null>;
+  altCheckDismissed?: boolean;
+  onDismissAltCheck?: () => void;
   onClose: () => void;
   look?: ExportLook;
 }
@@ -53,7 +55,7 @@ const ALIGNS: { value: FigureAlign; label: string }[] = [
 export function FigurePanel(props: Props) {
   const { fig: f, pageId, pageNo, pos, unitCount, focusAlt, onPatch, onMove, onSnap, onInsert, onDelete, onMoveToNotes, onRedraw, redrawBlocked, onClose, look = 'classic' } =
     props;
-  const { prevFigure: prev, row, onBeside, onDescribe } = props;
+  const { prevFigure: prev, row, onBeside, onDescribe, altCheckDismissed, onDismissAltCheck } = props;
   const [describing, setDescribing] = useState(false);
   const [describeNote, setDescribeNote] = useState('');
   const describeAbort = useRef<AbortController | null>(null);
@@ -88,7 +90,7 @@ export function FigurePanel(props: Props) {
   const altRef = useRef<HTMLTextAreaElement>(null);
   const pid = `${pageId}-${f.id}`;
   const canWrap = f.align !== 'center' && !row;
-  const altIssue = altTextIssue(f.alt);
+  const altIssue = altCheckDismissed ? null : altTextIssue(f.alt);
   const show = f.redraw?.show ?? 'image';
   const redraw = f.redraw ? redrawState(f).kind : 'none';
 
@@ -159,6 +161,11 @@ export function FigurePanel(props: Props) {
             >
               Move to notes
             </button>
+            {altIssue && onDismissAltCheck && (
+              <button type="button" onClick={onDismissAltCheck}>
+                Dismiss warning
+              </button>
+            )}
           </div>
           <label htmlFor={`desc-${pid}`}>Detailed description (optional)</label>
           <textarea

@@ -3,6 +3,7 @@ import { CLEAR_MARK, INK_COLORS, escapeHtml, inlineMarkdown, markdownToHtml, typ
 import { MARKER_LINE, sourceUnits } from './transcript.ts';
 import { placeSvg, redrawState, shownAs } from './figureRedraw.ts';
 import { figureRows, rowMembers } from './figureRows.ts';
+import { saveTextFileDesktop } from './desktop.ts';
 
 /** Renders figures and pages to HTML; builds the standalone, accessible export. */
 
@@ -486,13 +487,25 @@ export function fileSlug(title: string): string {
   return (title.trim() || 'notes').replace(/[^\w\- ]+/g, '').replace(/\s+/g, '-').toLowerCase() || 'notes';
 }
 
-export function downloadTextFile(content: string, filename: string, mime = 'text/plain;charset=utf-8') {
+/** Saves a text file using a native OS dialog in Tauri, or a browser Blob download. Returns false if cancelled. */
+export async function saveTextFile(content: string, filename: string, mime = 'text/plain;charset=utf-8'): Promise<boolean> {
+  const desktop = await saveTextFileDesktop(filename, content);
+  if (desktop !== 'unsupported') return desktop === 'saved';
   const url = URL.createObjectURL(new Blob([content], { type: mime }));
   const a = Object.assign(document.createElement('a'), { href: url, download: filename });
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
+}
+
+export function downloadTextFile(content: string, filename: string, mime = 'text/plain;charset=utf-8') {
+  void saveTextFile(content, filename, mime);
+}
+
+export function saveHtml(html: string, title: string): Promise<boolean> {
+  return saveTextFile(html, `${fileSlug(title)}.html`, 'text/html;charset=utf-8');
 }
 
 export function downloadHtml(html: string, title: string) {

@@ -395,52 +395,105 @@ export function hasBrokenMarkup(source: string): boolean {
   return /\[\[/.test(stripped);
 }
 
+/** Deterministic FNV-1a 32-bit hash of trimmed block content for stable issue dismissal keys. */
+function blockIssueHash(text: string): string {
+  let h = 0x811c9dc5;
+  const s = text.trim();
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/** Stable dismissal key for a page, figure, or block-level issue. */
+export function issueKey(issue: Pick<PageIssue, 'kind' | 'figure'>, blockContent?: string): string {
+  if (issue.figure !== undefined) return `${issue.kind}:fig:${issue.figure}`;
+  if (blockContent !== undefined) return `${issue.kind}:blk:${blockIssueHash(blockContent)}`;
+  return issue.kind;
+}
+
+function addUniqueKeys(existing: string[] | undefined, keys: string[]): string[] {
+  const seen = new Set(existing ?? []);
+  for (const k of keys) seen.add(k);
+  return [...seen];
+}
+
 /** What still needs a look on a converted page. Empty when there's nothing to check. */
-export function pageIssues(page: Pick<Page, 'source' | 'figures' | 'error'>): PageIssue[] {
+export function pageIssues(page: Pick<Page, 'source' | 'figures' | 'error' | 'dismissedIssues'>): PageIssue[] {
+  const dismissed = new Set(page.dismissedIssues ?? []);
   const out: PageIssue[] = [];
-  if (page.error) out.push({ kind: 'error', text: page.error });
+  if (page.error && !dismissed.has('error')) out.push({ kind: 'error', text: page.error });
   for (const f of page.figures) {
     const wanted = (f.redraw?.show ?? 'image') !== 'image';
     const state = wanted ? redrawState(f) : null;
-    if (state?.kind === 'broken')
+    if (state?.kind === 'broken' && !dismissed.has(issueKey({ kind: 'redraw-error', figure: f.id })))
       out.push({ kind: 'redraw-error', figure: f.id, text: `Figure ${f.id}: the redraw has errors, so the image is shown.` });
-    if (state?.kind === 'ready' && f.redrawCheck)
+    if (state?.kind === 'ready' && f.redrawCheck && !dismissed.has(issueKey({ kind: 'redraw-check', figure: f.id })))
       out.push({ kind: 'redraw-check', figure: f.id, text: `Figure ${f.id}: check that the redrawn curve matches the sketch.` });
     // Shown only as a redraw, the figure's alt text is computed from the math.
     if (f.redraw?.show === 'redrawn' && state?.kind === 'ready') {
-      if (f.needsReview) out.push({ kind: 'figure-check', figure: f.id, text: `Figure ${f.id}: check the crop and position.` });
+      if (f.needsReview && !dismissed.has(issueKey({ kind: 'figure-check', figure: f.id })))
+        out.push({ kind: 'figure-check', figure: f.id, text: `Figure ${f.id}: check the crop and position.` });
       continue;
     }
-    if (!f.alt.trim()) out.push({ kind: 'alt-missing', figure: f.id, text: `Figure ${f.id} has no alt text.` });
-    else if (altTextIssue(f.alt)) out.push({ kind: 'alt-check', figure: f.id, text: `Figure ${f.id}: check the alt text.` });
-    if (f.needsReview) out.push({ kind: 'figure-check', figure: f.id, text: `Figure ${f.id}: check the crop and position.` });
+    if (!f.alt.trim()) {
+      if (!dismissed.has(issueKey({ kind: 'alt-missing', figure: f.id })))
+        out.push({ kind: 'alt-missing', figure: f.id, text: `Figure ${f.id} has no alt text.` });
+    } else if (altTextIssue(f.alt) && !dismissed.has(issueKey({ kind: 'alt-check', figure: f.id }))) {
+      out.push({ kind: 'alt-check', figure: f.id, text: `Figure ${f.id}: check the alt text.` });
+    }
+    if (f.needsReview && !dismissed.has(issueKey({ kind: 'figure-check', figure: f.id })))
+      out.push({ kind: 'figure-check', figure: f.id, text: `Figure ${f.id}: check the crop and position.` });
   }
   const blocks = page.source ? splitBlocks(page.source, wrapEndLines(page.source, page.figures)) : [];
-  const findBlock = (pred: (txt: string) => boolean): number | undefined => {
-    const idx = blocks.findIndex((b) => b.fig === undefined && pred(blockText(page.source, b)));
-    return idx >= 0 ? idx : undefined;
-  };
-  const illegibles = (page.source.match(/\[\s*illegible\s*\]/gi) ?? []).length;
+  let illegibles = 0;
+  let firstIllegibleBlock: number | undefined;
+  let hasMarkup = false;
+  let firstMarkupBlock: number | undefined;
+  let latexCount = 0;
+  let firstLatexBlock: number | undefined;
+  blocks.forEach((b, bi) => {
+    if (b.fig !== undefined) return;
+    const txt = blockText(page.source, b);
+    if (!dismissed.has(issueKey({ kind: 'illegible' }, txt))) {
+      const m = (txt.match(/\[\s*illegible\s*\]/gi) ?? []).length;
+      if (m) {
+        illegibles += m;
+        if (firstIllegibleBlock === undefined) firstIllegibleBlock = bi;
+      }
+    }
+    if (hasBrokenMarkup(txt) && !dismissed.has(issueKey({ kind: 'markup' }, txt))) {
+      hasMarkup = true;
+      if (firstMarkupBlock === undefined) firstMarkupBlock = bi;
+    }
+    if (!dismissed.has(issueKey({ kind: 'latex' }, txt))) {
+      const w = latexWarnings(txt).length;
+      if (w) {
+        latexCount += w;
+        if (firstLatexBlock === undefined) firstLatexBlock = bi;
+      }
+    }
+  });
   if (illegibles) {
     out.push({
       kind: 'illegible',
-      block: findBlock((txt) => /\[\s*illegible\s*\]/i.test(txt)),
+      block: firstIllegibleBlock,
       text: `${illegibles} [illegible] spot${illegibles > 1 ? 's' : ''} to check against the original.`,
     });
   }
-  if (hasBrokenMarkup(page.source)) {
+  if (hasMarkup) {
     out.push({
       kind: 'markup',
-      block: findBlock((txt) => hasBrokenMarkup(txt)),
+      block: firstMarkupBlock,
       text: 'Unrecognized [[…]] markup in the text.',
     });
   }
-  const w = latexWarnings(page.source).length;
-  if (w) {
+  if (latexCount) {
     out.push({
       kind: 'latex',
-      block: findBlock((txt) => latexWarnings(txt).length > 0),
-      text: `${w} LaTeX warning${w > 1 ? 's' : ''}.`,
+      block: firstLatexBlock,
+      text: `${latexCount} LaTeX warning${latexCount > 1 ? 's' : ''}.`,
     });
   }
   return out;
@@ -452,26 +505,103 @@ export function collectReviewItems(pages: Page[]): ReviewItem[] {
   pages.forEach((p, idx) => {
     if (p.status !== 'done') return;
     const pageNo = idx + 1;
-    for (const iss of pageIssues({ source: '', figures: p.figures, error: p.error })) {
+    const dismissed = new Set(p.dismissedIssues ?? []);
+    for (const iss of pageIssues({ source: '', figures: p.figures, error: p.error, dismissedIssues: p.dismissedIssues })) {
       items.push({ pageId: p.id, pageNo, kind: iss.kind, text: iss.text, ...(iss.figure !== undefined ? { figure: iss.figure } : {}) });
     }
     const blocks = splitBlocks(p.source, wrapEndLines(p.source, p.figures));
     blocks.forEach((b, bi) => {
       if (b.fig !== undefined) return;
       const txt = blockText(p.source, b);
-      if (/\[\s*illegible\s*\]/i.test(txt)) {
+      if (/\[\s*illegible\s*\]/i.test(txt) && !dismissed.has(issueKey({ kind: 'illegible' }, txt))) {
         items.push({ pageId: p.id, pageNo, kind: 'illegible', block: bi, text: '[illegible] spot to check against the original.' });
       }
-      if (hasBrokenMarkup(txt)) {
+      if (hasBrokenMarkup(txt) && !dismissed.has(issueKey({ kind: 'markup' }, txt))) {
         items.push({ pageId: p.id, pageNo, kind: 'markup', block: bi, text: 'Unrecognized [[…]] markup in this block.' });
       }
       const w = latexWarnings(txt);
-      if (w.length) {
+      if (w.length && !dismissed.has(issueKey({ kind: 'latex' }, txt))) {
         items.push({ pageId: p.id, pageNo, kind: 'latex', block: bi, text: w[0] });
       }
     });
   });
   return items;
+}
+
+/** Returns a Page patch that dismisses one issue (or all blocks of that kind on the page). */
+export function dismissPageIssue(
+  page: Pick<Page, 'source' | 'figures' | 'error' | 'dismissedIssues'>,
+  item: Pick<PageIssue, 'kind' | 'figure' | 'block'>,
+  scope: 'item' | 'kind' = 'item',
+): Partial<Page> {
+  if (item.kind === 'error') return { error: undefined };
+  if (item.kind === 'figure-check' && item.figure !== undefined) {
+    return { figures: page.figures.map((f) => (f.id === item.figure ? { ...f, needsReview: false } : f)) };
+  }
+  if (item.kind === 'redraw-check' && item.figure !== undefined) {
+    return { figures: page.figures.map((f) => (f.id === item.figure ? { ...f, redrawCheck: false } : f)) };
+  }
+  if (item.figure !== undefined) {
+    return { dismissedIssues: addUniqueKeys(page.dismissedIssues, [issueKey({ kind: item.kind, figure: item.figure })]) };
+  }
+  const blocks = page.source ? splitBlocks(page.source, wrapEndLines(page.source, page.figures)) : [];
+  if (scope === 'item' && item.block !== undefined) {
+    const b = blocks[item.block];
+    if (b && b.fig === undefined) {
+      return { dismissedIssues: addUniqueKeys(page.dismissedIssues, [issueKey({ kind: item.kind }, blockText(page.source, b))]) };
+    }
+  }
+  const keys: string[] = [];
+  for (const b of blocks) {
+    if (b.fig !== undefined) continue;
+    const txt = blockText(page.source, b);
+    const matches =
+      item.kind === 'illegible'
+        ? /\[\s*illegible\s*\]/i.test(txt)
+        : item.kind === 'markup'
+          ? hasBrokenMarkup(txt)
+          : item.kind === 'latex'
+            ? latexWarnings(txt).length > 0
+            : false;
+    if (matches) keys.push(issueKey({ kind: item.kind }, txt));
+  }
+  return keys.length ? { dismissedIssues: addUniqueKeys(page.dismissedIssues, keys) } : {};
+}
+
+/** Returns a Page patch that dismisses every currently active issue on `page`, or null if clean. */
+export function dismissAllPageIssues(
+  page: Pick<Page, 'source' | 'figures' | 'error' | 'dismissedIssues'>,
+): Partial<Page> | null {
+  if (!pageIssues(page).length) return null;
+  const patch: Partial<Page> = {};
+  if (page.error) patch.error = undefined;
+  let figChanged = false;
+  const nextFigs = page.figures.map((f) => {
+    if (!f.needsReview && !f.redrawCheck) return f;
+    figChanged = true;
+    return { ...f, ...(f.needsReview ? { needsReview: false } : {}), ...(f.redrawCheck ? { redrawCheck: false } : {}) };
+  });
+  if (figChanged) patch.figures = nextFigs;
+
+  const keys: string[] = [];
+  for (const f of page.figures) {
+    const wanted = (f.redraw?.show ?? 'image') !== 'image';
+    const state = wanted ? redrawState(f) : null;
+    if (state?.kind === 'broken') keys.push(issueKey({ kind: 'redraw-error', figure: f.id }));
+    if (f.redraw?.show === 'redrawn' && state?.kind === 'ready') continue;
+    if (!f.alt.trim()) keys.push(issueKey({ kind: 'alt-missing', figure: f.id }));
+    else if (altTextIssue(f.alt)) keys.push(issueKey({ kind: 'alt-check', figure: f.id }));
+  }
+  const blocks = page.source ? splitBlocks(page.source, wrapEndLines(page.source, page.figures)) : [];
+  for (const b of blocks) {
+    if (b.fig !== undefined) continue;
+    const txt = blockText(page.source, b);
+    if (/\[\s*illegible\s*\]/i.test(txt)) keys.push(issueKey({ kind: 'illegible' }, txt));
+    if (hasBrokenMarkup(txt)) keys.push(issueKey({ kind: 'markup' }, txt));
+    if (latexWarnings(txt).length) keys.push(issueKey({ kind: 'latex' }, txt));
+  }
+  if (keys.length) patch.dismissedIssues = addUniqueKeys(page.dismissedIssues, keys);
+  return patch;
 }
 
 /* ---------------------------------------------------------------------------------

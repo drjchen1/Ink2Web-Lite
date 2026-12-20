@@ -4,3 +4,7 @@ dist
 .env.local
 *.local
 trainset/
+src-tauri/target/
+src-tauri/gen/
+__pycache__/
+*.pyc

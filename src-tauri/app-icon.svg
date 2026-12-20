@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4f46e5" />
+      <stop offset="100%" stop-color="#312e81" />
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#f1f5f9" />
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)" />
+  <rect x="212" y="176" width="600" height="672" rx="56" fill="url(#card)" />
+  <!-- Ruled note lines -->
+  <line x1="284" y1="320" x2="740" y2="320" stroke="#cbd5e1" stroke-width="14" stroke-linecap="round" />
+  <line x1="284" y1="452" x2="740" y2="452" stroke="#cbd5e1" stroke-width="14" stroke-linecap="round" />
+  <line x1="284" y1="584" x2="740" y2="584" stroke="#cbd5e1" stroke-width="14" stroke-linecap="round" />
+  <line x1="284" y1="716" x2="620" y2="716" stroke="#cbd5e1" stroke-width="14" stroke-linecap="round" />
+  <!-- Stylized integral + wave math ink mark -->
+  <path
+    d="M446 290 C414 290, 398 318, 394 374 L374 638 C370 698, 350 726, 316 726"
+    fill="none"
+    stroke="#4338ca"
+    stroke-width="38"
+    stroke-linecap="round"
+  />
+  <circle cx="452" cy="292" r="22" fill="#4338ca" />
+  <circle cx="310" cy="724" r="22" fill="#4338ca" />
+  <!-- Clean math curve / HTML tag accent -->
+  <path
+    d="M482 544 Q556 416, 628 524 T736 476"
+    fill="none"
+    stroke="#0f172a"
+    stroke-width="30"
+    stroke-linecap="round"
+  />
+  <path
+    d="M522 652 L482 688 L522 724 M654 652 L694 688 L654 724 M608 640 L568 736"
+    fill="none"
+    stroke="#4f46e5"
+    stroke-width="22"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

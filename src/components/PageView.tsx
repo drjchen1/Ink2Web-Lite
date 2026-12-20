@@ -4,7 +4,9 @@ import { pageHtml, wrapEndLines, type ExportLook } from '../lib/exportHtml.ts';
 import {
   blockText,
   commitBlock,
+  dismissPageIssue,
   estimateBlockBands,
+  issueKey,
   mergeBlockWithNext,
   moveAltToNotes,
   pageBlocks,
@@ -173,8 +175,13 @@ export const PageView = memo(function PageView(props: Props) {
   const unitCount = useMemo(() => sourceUnits(page.source).length, [page.source]);
   /** Figures with something to check (same rules as the export checklist). */
   const figureChecks = useMemo(
-    () => new Set(pageIssues({ source: '', figures: page.figures }).flatMap((i) => (i.figure === undefined ? [] : [i.figure]))),
-    [page.figures],
+    () =>
+      new Set(
+        pageIssues({ source: '', figures: page.figures, dismissedIssues: page.dismissedIssues }).flatMap((i) =>
+          i.figure === undefined ? [] : [i.figure],
+        ),
+      ),
+    [page.figures, page.dismissedIssues],
   );
 
   // Extract ink line Y positions once per page blob to anchor scan spotlight bands.
@@ -617,6 +624,8 @@ export const PageView = memo(function PageView(props: Props) {
             ? 'The model is converting pages; try again when it finishes.'
             : ''
       }
+      altCheckDismissed={Boolean(page.dismissedIssues?.includes(issueKey({ kind: 'alt-check', figure: activeFig.id })))}
+      onDismissAltCheck={() => onUpdate(page.id, dismissPageIssue(latest.current, { kind: 'alt-check', figure: activeFig.id }))}
       onClose={closeFigure}
       look={look}
     />

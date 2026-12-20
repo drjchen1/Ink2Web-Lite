@@ -8,7 +8,10 @@ import {
   applySnippet,
   collectReviewItems,
   computeLoupeMetrics,
+  dismissAllPageIssues,
+  dismissPageIssue,
   estimateBlockBands,
+  issueKey,
   mergeBlockWithNext,
   pageIssues,
   splitBlocks,
@@ -148,6 +151,110 @@ const mkFig = (id: number, y: number, h = 0.25, extra: Partial<Figure> = {}): Fi
   assert.equal(m.bgH, 800 * LOUPE_ZOOM);
   assert.equal(m.bgX + 0.4 * m.bgW, LOUPE_W / 2, 'cursor X aligns with center of loupe');
   assert.equal(m.bgY + 0.3 * m.bgH, LOUPE_H / 2, 'cursor Y aligns with center of loupe');
+}
+
+/* ---------------- 6. Issue dismissal (per-item, per-kind, all, block shift) ---------------- */
+{
+  const mkPage = (over: Partial<Page> = {}): Page => ({
+    id: 'd1',
+    label: 'd1.pdf',
+    image: new Blob([]),
+    url: '',
+    width: 800,
+    height: 1000,
+    status: 'done',
+    source: 'First [illegible] spot\n\nSecond $$\\frac{1}{2$$ block\n\nThird $$\\sqrt{x$$ block',
+    figures: [
+      mkFig(1, 0.1, 0.2, { alt: '' }),
+      mkFig(2, 0.4, 0.2, { alt: 'graph with text "$x$" written beside it', needsReview: true }),
+      mkFig(3, 0.7, 0.2, {
+        alt: 'parabola',
+        redraw: { spec: 'from: f(x)\naxes: x, y\ncurve: x^2', show: 'both' },
+        redrawCheck: true,
+      }),
+    ],
+    error: 'Previous warning',
+    ...over,
+  });
+
+  let p = mkPage();
+  assert.equal(collectReviewItems([p]).length, 8);
+
+  // Dismiss error, figure-check, redraw-check, alt-missing, alt-check individually.
+  p = { ...p, ...dismissPageIssue(p, { kind: 'error' }) };
+  assert.equal(p.error, undefined);
+
+  p = { ...p, ...dismissPageIssue(p, { kind: 'figure-check', figure: 2 }) };
+  assert.equal(p.figures[1].needsReview, false);
+
+  p = { ...p, ...dismissPageIssue(p, { kind: 'redraw-check', figure: 3 }) };
+  assert.equal(p.figures[2].redrawCheck, false);
+
+  p = { ...p, ...dismissPageIssue(p, { kind: 'alt-missing', figure: 1 }) };
+  p = { ...p, ...dismissPageIssue(p, { kind: 'alt-check', figure: 2 }) };
+  assert(p.dismissedIssues?.includes(issueKey({ kind: 'alt-missing', figure: 1 })));
+  assert(p.dismissedIssues?.includes(issueKey({ kind: 'alt-check', figure: 2 })));
+
+  // Only the 3 source block issues remain.
+  let remaining = collectReviewItems([p]);
+  assert.deepEqual(
+    remaining.map((x) => [x.kind, x.block]),
+    [
+      ['illegible', 0],
+      ['latex', 1],
+      ['latex', 2],
+    ],
+  );
+
+  // Dismissing one latex block leaves the other latex block active.
+  p = { ...p, ...dismissPageIssue(p, { kind: 'latex', block: 1 }, 'item') };
+  remaining = collectReviewItems([p]);
+  assert.deepEqual(
+    remaining.map((x) => [x.kind, x.block]),
+    [
+      ['illegible', 0],
+      ['latex', 2],
+    ],
+  );
+
+  // Inserting an earlier paragraph shifts block indices without un-dismissing block 1.
+  p = { ...p, source: `New intro paragraph\n\n${p.source}` };
+  remaining = collectReviewItems([p]);
+  assert.deepEqual(
+    remaining.map((x) => [x.kind, x.block]),
+    [
+      ['illegible', 1],
+      ['latex', 3],
+    ],
+  );
+
+  // Editing the dismissed block into a different warning brings it back.
+  p = { ...p, source: p.source.replace('Second $$\\frac{1}{2$$ block', 'Edited $$\\frac{3}{4$$ block') };
+  remaining = collectReviewItems([p]);
+  assert.deepEqual(
+    remaining.map((x) => [x.kind, x.block]),
+    [
+      ['illegible', 1],
+      ['latex', 2],
+      ['latex', 3],
+    ],
+  );
+
+  // Scope 'kind' dismisses all matching blocks of that kind on the page.
+  p = { ...p, ...dismissPageIssue(p, { kind: 'latex' }, 'kind') };
+  assert.equal(pageIssues(p).some((x) => x.kind === 'latex'), false);
+  assert.deepEqual(
+    pageIssues(p).map((x) => x.kind),
+    ['illegible'],
+  );
+
+  // dismissAllPageIssues clears everything remaining and returns null once clean.
+  const allPatch = dismissAllPageIssues(mkPage());
+  assert(allPatch !== null);
+  const cleanPage = { ...mkPage(), ...allPatch };
+  assert.deepEqual(pageIssues(cleanPage), []);
+  assert.deepEqual(collectReviewItems([cleanPage]), []);
+  assert.equal(dismissAllPageIssues(cleanPage), null);
 }
 
 console.log('Review and touch-up tests passed.');

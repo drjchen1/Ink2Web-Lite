@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Box, Figure, FigureShow, ModelInfo, Page, PageStatus, Settings } from './types.ts';
 import { PROVIDERS, asProvider, listModels, pickModel, unloadModel } from './lib/model.ts';
-import { collectReviewItems, type ReviewItem } from './lib/editing.ts';
+import { collectReviewItems, dismissAllPageIssues, dismissPageIssue, type PageIssue, type ReviewItem } from './lib/editing.ts';
 import { ACCEPT, cropFigure, loadFile, rotatePageBlob } from './lib/images.ts';
 import { rotateBox90 } from './lib/raster.ts';
 import { convertPage, describeFigure, redrawFigure, rereadRegion } from './lib/pipeline.ts';
-import { buildDocument, downloadHtml, downloadTextFile, fileSlug, looksLikeFileName, type ExportLook } from './lib/exportHtml.ts';
+import { buildDocument, fileSlug, looksLikeFileName, saveHtml, saveTextFile, type ExportLook } from './lib/exportHtml.ts';
 import { buildLatexDocument, buildLmsHtmlSnippet, buildMarkdownDocument, type ExportFormat } from './lib/exportFormats.ts';
 import {
   PROJECT_EXT,
   afterFailedConversion,
   archiveCurrentSession,
+  clearRecentSessions,
   clearSession,
   listRecentSessions,
   loadRecentSession,
@@ -21,6 +22,7 @@ import {
   projectFileName,
   projectFromJson,
   projectToJson,
+  removeRecentSession,
   resetWritten,
   saveSession,
   watchTabSaves,
@@ -44,6 +46,7 @@ const LOOK_KEY = 'ink2web-lite:export-look';
 const FORMAT_KEY = 'ink2web-lite:export-format';
 const LINK_KEY = 'ink2web-lite:link-source';
 const OFFLINE_KEY = 'ink2web-lite:offline-math';
+const SIDEBAR_KEY = 'ink2web-lite:sidebar-hidden';
 const DEFAULTS: Settings = {
   provider: 'ollama',
   lastModels: {},
@@ -145,6 +148,8 @@ export default function App() {
   const [focusFigure, setFocusFigure] = useState<{ pageId: string; id: number; n: number } | null>(null);
   const [focusBlockReq, setFocusBlockReq] = useState<{ pageId: string; id: number; n: number } | null>(null);
   const [reviewIdx, setReviewIdx] = useState(0);
+  const [sidebarHidden, setSidebarHidden] = useState(() => localStorage.getItem(SIDEBAR_KEY) === 'true');
+  useEffect(() => localStorage.setItem(SIDEBAR_KEY, String(sidebarHidden)), [sidebarHidden]);
 
   const [title, setTitle] = useState('');
   /** True while the title is the file name (until the user types their own). */
@@ -199,6 +204,8 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const topRef = useRef<HTMLElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)), [settings]);
 
@@ -296,6 +303,27 @@ export default function App() {
     }
   };
 
+  const removeRecent = async (r: RecentSummary) => {
+    try {
+      await removeRecentSession(r.id);
+      setRecent(await listRecentSessions().catch(() => []));
+      setStatus(`Removed “${r.title || 'Untitled'}” from recent sessions.`);
+    } catch (e) {
+      setStatus(`Couldn’t remove recent session: ${(e as Error).message}`);
+    }
+  };
+
+  const clearRecent = async () => {
+    if (!window.confirm('Clear all recent sessions saved in this browser? Your active session is not affected.')) return;
+    try {
+      await clearRecentSessions();
+      setRecent([]);
+      setStatus('Cleared recent sessions.');
+    } catch (e) {
+      setStatus(`Couldn’t clear recent sessions: ${(e as Error).message}`);
+    }
+  };
+
   const startFresh = async () => {
     if (!window.confirm('Start fresh? The current session moves to Recent and autosave resets.')) return;
     setOffer(null);
@@ -344,13 +372,8 @@ export default function App() {
   const saveProject = async () => {
     try {
       const json = await projectToJson({ title, titleAuto, pageMarkers }, pagesRef.current);
-      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-      const a = Object.assign(document.createElement('a'), { href: url, download: projectFileName(title) });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setStatus(`Saved project “${projectFileName(title)}”.`);
+      const saved = await saveTextFile(json, projectFileName(title), 'application/json');
+      if (saved) setStatus(`Saved project “${projectFileName(title)}”.`);
     } catch (e) {
       setStatus(`Couldn’t save the project: ${(e as Error).message}`);
     }
@@ -497,7 +520,7 @@ export default function App() {
             if (p.phase === 'locating') dispatch({ type: 'update', id: next.id, patch: { status: 'locating' } });
             else setLive({ id: next.id, text: p.text ?? '' });
           }, customPromptRef.current ?? transcribePrompt(s.promptSet));
-          dispatch({ type: 'update', id: next.id, patch: { ...result, status: 'done' } });
+          dispatch({ type: 'update', id: next.id, patch: { ...result, status: 'done', dismissedIssues: undefined } });
           setStatus(`Page ${n} done in ${((performance.now() - started) / 1000).toFixed(0)} s.`);
         } catch (e) {
           // "Convert again" that fails or is stopped keeps the previous result and edits.
@@ -675,6 +698,18 @@ export default function App() {
     return () => window.removeEventListener('keydown', onReviewKey);
   }, [reviewItems.length, running]);
 
+  useEffect(() => {
+    if (!pages.length) return;
+    const onSidebarKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === '\\') {
+        e.preventDefault();
+        setSidebarHidden((h) => !h);
+      }
+    };
+    window.addEventListener('keydown', onSidebarKey);
+    return () => window.removeEventListener('keydown', onSidebarKey);
+  }, [pages.length]);
+
   const onGo = useCallback((dir: -1 | 1) => {
     setCurrentId((c) => {
       const all = pagesRef.current;
@@ -701,41 +736,45 @@ export default function App() {
     const opts = exportOpts();
     const slug = fileSlug(title);
     if (exportFormat === 'md') {
-      downloadTextFile(buildMarkdownDocument(done, opts), `${slug}.md`, 'text/markdown;charset=utf-8');
-      setStatus(`Downloaded Markdown (${done.length} page${done.length > 1 ? 's' : ''}).`);
-      setExportOpen(false);
+      if (await saveTextFile(buildMarkdownDocument(done, opts), `${slug}.md`, 'text/markdown;charset=utf-8')) {
+        setStatus(`Downloaded Markdown (${done.length} page${done.length > 1 ? 's' : ''}).`);
+        setExportOpen(false);
+      }
       return;
     }
     if (exportFormat === 'tex') {
-      downloadTextFile(buildLatexDocument(done, opts), `${slug}.tex`, 'application/x-tex;charset=utf-8');
-      setStatus(`Downloaded LaTeX (.tex) (${done.length} page${done.length > 1 ? 's' : ''}).`);
-      setExportOpen(false);
+      if (await saveTextFile(buildLatexDocument(done, opts), `${slug}.tex`, 'application/x-tex;charset=utf-8')) {
+        setStatus(`Downloaded LaTeX (.tex) (${done.length} page${done.length > 1 ? 's' : ''}).`);
+        setExportOpen(false);
+      }
       return;
     }
     if (exportFormat === 'lms') {
-      downloadTextFile(buildLmsHtmlSnippet(done, opts), `${slug}.lms.html`, 'text/html;charset=utf-8');
-      setStatus(`Downloaded Canvas / LMS HTML (${done.length} page${done.length > 1 ? 's' : ''}).`);
-      setExportOpen(false);
+      if (await saveTextFile(buildLmsHtmlSnippet(done, opts), `${slug}.lms.html`, 'text/html;charset=utf-8')) {
+        setStatus(`Downloaded Canvas / LMS HTML (${done.length} page${done.length > 1 ? 's' : ''}).`);
+        setExportOpen(false);
+      }
       return;
     }
     const rawHtml = buildDocument(done, opts);
+    let saved = false;
     if (offlineMath) {
       setExporting(true);
       try {
         const offline = await prerenderOfflineHtml(rawHtml);
-        downloadHtml(offline, title);
-        setStatus(`Downloaded offline HTML (${done.length} page${done.length > 1 ? 's' : ''}).`);
+        saved = await saveHtml(offline, title);
+        if (saved) setStatus(`Downloaded offline HTML (${done.length} page${done.length > 1 ? 's' : ''}).`);
       } catch (e) {
-        downloadHtml(rawHtml, title);
-        setStatus(`Pre-rendering failed (${(e as Error).message}); downloaded standard HTML instead.`);
+        saved = await saveHtml(rawHtml, title);
+        if (saved) setStatus(`Pre-rendering failed (${(e as Error).message}); downloaded standard HTML instead.`);
       } finally {
         setExporting(false);
       }
     } else {
-      downloadHtml(rawHtml, title);
-      setStatus(`Downloaded ${done.length} page${done.length > 1 ? 's' : ''}.`);
+      saved = await saveHtml(rawHtml, title);
+      if (saved) setStatus(`Downloaded ${done.length} page${done.length > 1 ? 's' : ''}.`);
     }
-    setExportOpen(false);
+    if (saved) setExportOpen(false);
   };
 
   const copyLmsSnippet = async (): Promise<boolean> => {
@@ -787,6 +826,45 @@ export default function App() {
         return { ...f, redrawCheck: false, ...(f.redraw ? { redraw: { ...f.redraw, show: action } } : {}) };
       }),
     });
+  };
+
+  const dismissReviewItem = (item: ReviewItem) => {
+    const targetPage = pagesRef.current.find((p) => p.id === item.pageId);
+    if (!targetPage) return;
+    const patch = dismissPageIssue(targetPage, item, 'item');
+    onUpdate(item.pageId, patch);
+    setStatus('Dismissed 1 item.');
+    if (reviewItems.length <= 1) requestAnimationFrame(() => mainRef.current?.focus());
+  };
+
+  const dismissAllReviewItems = () => {
+    const count = reviewItems.length;
+    if (!count) return;
+    for (const p of pagesRef.current) {
+      if (p.status !== 'done') continue;
+      const patch = dismissAllPageIssues(p);
+      if (patch) onUpdate(p.id, patch);
+    }
+    setStatus(`Dismissed ${count} item${count === 1 ? '' : 's'}.`);
+    requestAnimationFrame(() => mainRef.current?.focus());
+  };
+
+  const dismissExportIssue = (pageId: string, issue: PageIssue) => {
+    const targetPage = pagesRef.current.find((p) => p.id === pageId);
+    if (!targetPage) return;
+    onUpdate(pageId, dismissPageIssue(targetPage, issue, 'kind'));
+  };
+
+  const dismissedCount = useMemo(
+    () => pages.reduce((sum, p) => sum + (p.dismissedIssues?.length ?? 0), 0),
+    [pages],
+  );
+
+  const restoreDismissedIssues = () => {
+    for (const p of pagesRef.current) {
+      if (p.dismissedIssues?.length) onUpdate(p.id, { dismissedIssues: undefined });
+    }
+    setStatus('Restored dismissed issues.');
   };
 
   /** The original file (a PDF or image), named by the first page (3.2: linked from the export). */
@@ -847,6 +925,23 @@ export default function App() {
         <div className="brand">
           Ink2Web <span>Lite</span>
         </div>
+        {pages.length > 0 && (
+          <button
+            ref={sidebarToggleRef}
+            type="button"
+            className="sidebar-toggle"
+            aria-expanded={!sidebarHidden}
+            aria-controls="pages-sidebar"
+            onClick={() => setSidebarHidden((h) => !h)}
+            title={sidebarHidden ? 'Show pages pane (⌘\\ or Ctrl+\\)' : 'Hide pages pane (⌘\\ or Ctrl+\\)'}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
+              <line x1="6" y1="2.5" x2="6" y2="13.5" stroke="currentColor" strokeWidth="1.4" />
+            </svg>
+            <span>Pages</span>
+          </button>
+        )}
         <div className="title-field">
           <label htmlFor="title" className="sr-only">
             Document title
@@ -964,9 +1059,24 @@ export default function App() {
         </section>
       )}
 
-      <div className={`layout${pages.length ? '' : ' empty'}`}>
-        {pages.length > 0 && (
-          <nav className="sidebar" aria-label="Pages and conversion">
+      <div className={`layout${!pages.length ? ' empty' : sidebarHidden ? ' sidebar-hidden' : ''}`}>
+        {pages.length > 0 && !sidebarHidden && (
+          <nav id="pages-sidebar" className="sidebar" aria-label="Pages and conversion">
+            <div className="sidebar-head">
+              <span className="sidebar-title">Pages ({pages.length})</span>
+              <button
+                type="button"
+                className="sidebar-close"
+                aria-label="Hide pages pane"
+                title="Hide pages pane (⌘\ or Ctrl+\)"
+                onClick={() => {
+                  setSidebarHidden(true);
+                  requestAnimationFrame(() => sidebarToggleRef.current?.focus());
+                }}
+              >
+                ‹
+              </button>
+            </div>
             <div className="sidebar-actions">
               <button type="button" onClick={chooseFiles}>
                 + Add pages
@@ -1003,7 +1113,12 @@ export default function App() {
           </nav>
         )}
 
-        <main id="main" tabIndex={-1}>
+        <main id="main" tabIndex={-1} ref={mainRef}>
+          {pages.length > 0 && sidebarHidden && (
+            <p className={loadingFiles ? 'status' : 'sr-only'} role="status" aria-live="polite">
+              {loadingFiles || status}
+            </p>
+          )}
           {pages.length > 0 && !running && (
             <ReviewBar
               items={reviewItems}
@@ -1011,6 +1126,8 @@ export default function App() {
               onIndex={setReviewIdx}
               onOpen={openReviewItem}
               onResolveRedraw={resolveReviewRedraw}
+              onDismiss={dismissReviewItem}
+              onDismissAll={dismissAllReviewItems}
             />
           )}
           {current ? (
@@ -1083,7 +1200,12 @@ export default function App() {
               </p>
               {recent.length > 0 && (
                 <section className="recent" aria-labelledby="recent-h">
-                  <h2 id="recent-h">Recent sessions in this browser</h2>
+                  <div className="recent-head">
+                    <h2 id="recent-h">Recent sessions in this browser</h2>
+                    <button type="button" className="recent-clear" onClick={() => void clearRecent()}>
+                      Clear recent
+                    </button>
+                  </div>
                   <ul className="recent-list">
                     {recent.map((r) => (
                       <li key={r.id}>
@@ -1092,7 +1214,15 @@ export default function App() {
                         </button>{' '}
                         <span className="hint">
                           ({r.pageCount} page{r.pageCount > 1 ? 's' : ''}, {r.doneCount} converted · {dateOf(r.savedAt)})
-                        </span>
+                        </span>{' '}
+                        <button
+                          type="button"
+                          className="link recent-remove"
+                          onClick={() => void removeRecent(r)}
+                          aria-label={`Remove ${r.title || 'Untitled'} (${dateOf(r.savedAt)}) from recent sessions`}
+                        >
+                          Remove
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -1144,6 +1274,9 @@ export default function App() {
           onDownload={exportCurrent}
           onCopyLms={copyLmsSnippet}
           onGoTo={goTo}
+          dismissedCount={dismissedCount}
+          onDismissIssue={dismissExportIssue}
+          onRestoreDismissed={restoreDismissedIssues}
         />
       </Dialog>
     </div>

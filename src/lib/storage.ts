@@ -26,6 +26,7 @@ export interface StoredPage {
   source: string;
   figures: Figure[];
   error?: string;
+  dismissedIssues?: string[];
 }
 
 export interface SessionMeta {
@@ -65,8 +66,18 @@ export function afterFailedConversion(
 }
 
 export function toStored(p: Page): StoredPage {
-  const { id, label, width, height, source, figures, error } = p;
-  return { id, label, width, height, status: restoredStatus(p), source, figures, ...(error ? { error } : {}) };
+  const { id, label, width, height, source, figures, error, dismissedIssues } = p;
+  return {
+    id,
+    label,
+    width,
+    height,
+    status: restoredStatus(p),
+    source,
+    figures,
+    ...(error ? { error } : {}),
+    ...(dismissedIssues?.length ? { dismissedIssues } : {}),
+  };
 }
 
 /* ---------------------------------------------------------------------------------
@@ -134,6 +145,9 @@ export function projectFromJson(text: string): Session {
       source: p.source ?? '',
       figures: p.figures ?? [],
       ...(p.error ? { error: p.error } : {}),
+      ...(Array.isArray(p.dismissedIssues) && p.dismissedIssues.length
+        ? { dismissedIssues: p.dismissedIssues.filter((x): x is string => typeof x === 'string') }
+        : {}),
       image: dataUrlToBlob(p.image),
     })),
   };
@@ -328,6 +342,57 @@ export async function listRecentSessions(): Promise<RecentSummary[]> {
     doneCount: r.pages.filter((p) => restoredStatus(p) === 'done').length,
     savedAt: r.savedAt,
   }));
+}
+
+/** Returns all page image IDs still referenced by the active session or any recent snapshot. */
+export function referencedImageIds(
+  active: { pages?: { id: string }[] } | undefined,
+  recents: { pages?: { id: string }[] }[],
+): Set<string> {
+  const keep = new Set<string>();
+  for (const p of active?.pages ?? []) keep.add(p.id);
+  for (const r of recents) {
+    for (const p of r.pages ?? []) keep.add(p.id);
+  }
+  return keep;
+}
+
+function pruneOrphanImages(tx: IDBTransaction, keep: Set<string>): void {
+  const images = tx.objectStore(IMAGES);
+  const keys = images.getAllKeys();
+  keys.onsuccess = () => {
+    for (const k of keys.result) {
+      const id = String(k);
+      if (!keep.has(id)) {
+        images.delete(k);
+        written.delete(id);
+      }
+    }
+  };
+}
+
+/** Removes one archived recent session by id and deletes any orphaned image blobs. */
+export async function removeRecentSession(id: string): Promise<void> {
+  const d = await db();
+  const tx = d.transaction([META, IMAGES, RECENT], 'readwrite');
+  const recentStore = tx.objectStore(RECENT);
+  recentStore.delete(id);
+  const [active, remaining] = await Promise.all([
+    request(tx.objectStore(META).get(KEY)) as Promise<MetaRecord | undefined>,
+    request(recentStore.getAll()) as Promise<RecentRecord[]>,
+  ]);
+  pruneOrphanImages(tx, referencedImageIds(active, remaining ?? []));
+  await done(tx);
+}
+
+/** Clears all archived recent sessions and deletes any orphaned image blobs. */
+export async function clearRecentSessions(): Promise<void> {
+  const d = await db();
+  const tx = d.transaction([META, IMAGES, RECENT], 'readwrite');
+  tx.objectStore(RECENT).clear();
+  const active = (await request(tx.objectStore(META).get(KEY))) as MetaRecord | undefined;
+  pruneOrphanImages(tx, referencedImageIds(active, []));
+  await done(tx);
 }
 
 /** Loads one archived recent session by id (promoting its blobs back to usable pages). */

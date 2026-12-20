@@ -1,0 +1,21 @@
+[package]
+name = "ink2web-lite"
+version = "3.6.0"
+description = "Handwritten math notes to accessible MathJax HTML and exact SVG figures."
+edition = "2021"
+
+[lib]
+name = "ink2web_lite_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros"] }
+axum = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["stream", "rustls-tls"] }

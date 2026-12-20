@@ -2,6 +2,7 @@ import type { ModelInfo, Provider, Settings } from '../types.ts';
 import * as ollama from './ollama.ts';
 import * as genai from './genai.ts';
 import { VISION_NAME, type ChatRequest } from './ollama.ts';
+import { resolveProxyUrl } from './desktop.ts';
 
 export { VISION_NAME };
 
@@ -25,19 +26,23 @@ export function endpoint(s: Pick<Settings, 'provider' | 'baseUrl'>): { provider:
   return s.provider === 'genai' ? { provider: 'genai', baseUrl: GENAI_URL } : { provider: 'ollama', baseUrl: s.baseUrl };
 }
 
-export function listModels(s: Pick<Settings, 'provider' | 'baseUrl'>, apiKey?: string): Promise<ModelInfo[]> {
+export async function listModels(s: Pick<Settings, 'provider' | 'baseUrl'>, apiKey?: string): Promise<ModelInfo[]> {
   const e = endpoint(s);
-  return e.provider === 'genai' ? genai.listModels(e.baseUrl, apiKey) : ollama.listModels(e.baseUrl);
+  const baseUrl = await resolveProxyUrl(e.baseUrl);
+  return e.provider === 'genai' ? genai.listModels(baseUrl, apiKey) : ollama.listModels(baseUrl);
 }
 
-export function chat(req: ChatRequest): Promise<string> {
-  return req.provider === 'genai' ? genai.chat(req) : ollama.chat(req);
+export async function chat(req: ChatRequest): Promise<string> {
+  const baseUrl = await resolveProxyUrl(req.baseUrl);
+  const resolved = baseUrl === req.baseUrl ? req : { ...req, baseUrl };
+  return resolved.provider === 'genai' ? genai.chat(resolved) : ollama.chat(resolved);
 }
 
 /** Releases the loaded Ollama model from memory (`keep_alive: 0`). Returns false for GenAI or unreachable Ollama. */
-export function unloadModel(s: Pick<Settings, 'provider' | 'baseUrl' | 'model'>): Promise<boolean> {
-  if (s.provider === 'genai' || !s.model) return Promise.resolve(false);
-  return ollama.unloadModel(endpoint(s).baseUrl, s.model);
+export async function unloadModel(s: Pick<Settings, 'provider' | 'baseUrl' | 'model'>): Promise<boolean> {
+  if (s.provider === 'genai' || !s.model) return false;
+  const baseUrl = await resolveProxyUrl(endpoint(s).baseUrl);
+  return ollama.unloadModel(baseUrl, s.model);
 }
 
 /** LightOnOCR models expect native empty/grounding prompts rather than instruction chat prompts. */

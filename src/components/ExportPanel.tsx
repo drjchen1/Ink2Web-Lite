@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Page } from '../types.ts';
-import { pageIssues } from '../lib/editing.ts';
+import { pageIssues, type PageIssue } from '../lib/editing.ts';
 import type { ExportFormat } from '../lib/exportFormats.ts';
 import type { ExportLook } from '../lib/exportHtml.ts';
 
@@ -26,6 +26,9 @@ interface Props {
   onCopyLms?: () => Promise<boolean>;
   /** Close the dialog and show this page (and figure or block). */
   onGoTo: (pageId: string, figure?: number, block?: number) => void;
+  dismissedCount?: number;
+  onDismissIssue?: (pageId: string, issue: PageIssue) => void;
+  onRestoreDismissed?: () => void;
 }
 
 const FORMAT_HINTS: Record<ExportFormat, string> = {
@@ -46,6 +49,7 @@ const DOWNLOAD_LABEL: Record<ExportFormat, string> = {
 export function ExportPanel(props: Props) {
   const { pages, titleFromHeading, format, onFormat, pageMarkers, onPageMarkers, onDownload, onCopyLms, onGoTo } = props;
   const { look, onLook, sourceFile, linkSource, onLinkSource, offlineMath, onOfflineMath, exporting } = props;
+  const { dismissedCount = 0, onDismissIssue, onRestoreDismissed } = props;
   const [copied, setCopied] = useState(false);
   useEffect(() => setCopied(false), [format]);
 
@@ -86,11 +90,29 @@ export function ExportPanel(props: Props) {
               </button>
               :{' '}
               {issue.text}
+              {onDismissIssue && (
+                <button
+                  type="button"
+                  className="link checklist-dismiss"
+                  onClick={() => onDismissIssue(page.id, issue)}
+                  aria-label={`Dismiss Page ${n}: ${issue.text}`}
+                >
+                  Dismiss
+                </button>
+              )}
             </li>
           ))}
         </ul>
       ) : (
         <p className="ok-text">{done.length ? 'Nothing flagged. Still worth a final read against the originals.' : '—'}</p>
+      )}
+      {dismissedCount > 0 && onRestoreDismissed && (
+        <p className="hint">
+          {dismissedCount} dismissed issue{dismissedCount === 1 ? '' : 's'}.{' '}
+          <button type="button" className="link" onClick={onRestoreDismissed}>
+            Show dismissed again
+          </button>
+        </p>
       )}
       {missingAlt > 0 && (
         <p className="warn">

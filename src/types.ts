@@ -92,6 +92,8 @@ export interface Page {
   source: string;
   figures: Figure[];
   error?: string;
+  /** Keys of page/block/figure issues explicitly dismissed by the user. */
+  dismissedIssues?: string[];
 }
 
 /**

@@ -7,17 +7,20 @@ interface Props {
   onIndex: (next: number) => void;
   onOpen: (item: ReviewItem) => void;
   onResolveRedraw?: (item: ReviewItem, action: 'ok' | FigureShow) => void;
+  onDismiss?: (item: ReviewItem) => void;
+  onDismissAll?: () => void;
 }
 
 /**
  * Guided "Inbox-Zero" Review Queue bar shown across converted pages when anything
  * needs a quick human check (illegible spots, LaTeX warnings, crops, or redraws).
  */
-export function ReviewBar({ items, index, onIndex, onOpen, onResolveRedraw }: Props) {
+export function ReviewBar({ items, index, onIndex, onOpen, onResolveRedraw, onDismiss, onDismissAll }: Props) {
   if (!items.length) return null;
   const i = Math.max(0, Math.min(items.length - 1, index));
   const cur = items[i];
   const canStep = items.length > 1;
+  const hasInlineRedrawResolve = cur.kind === 'redraw-check' && cur.figure !== undefined && Boolean(onResolveRedraw);
 
   return (
     <div className="review-bar" role="region" aria-label="Review queue">
@@ -31,7 +34,7 @@ export function ReviewBar({ items, index, onIndex, onOpen, onResolveRedraw }: Pr
         <strong>Page {cur.pageNo}:</strong> {cur.text}
       </button>
       <div className="actions review-actions">
-        {cur.kind === 'redraw-check' && cur.figure !== undefined && onResolveRedraw && (
+        {hasInlineRedrawResolve && onResolveRedraw && (
           <>
             <button type="button" className="chip" onClick={() => onResolveRedraw(cur, 'ok')}>
               Looks right
@@ -47,6 +50,16 @@ export function ReviewBar({ items, index, onIndex, onOpen, onResolveRedraw }: Pr
         <button type="button" onClick={() => onOpen(cur)}>
           Open
         </button>
+        {onDismiss && !hasInlineRedrawResolve && (
+          <button type="button" onClick={() => onDismiss(cur)} title="Dismiss this item">
+            Dismiss
+          </button>
+        )}
+        {onDismissAll && items.length > 1 && (
+          <button type="button" onClick={onDismissAll} title="Dismiss all flagged items">
+            Dismiss all
+          </button>
+        )}
         <button
           type="button"
           disabled={!canStep}

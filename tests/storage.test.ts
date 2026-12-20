@@ -1,6 +1,6 @@
 // Run: npm test   (project files and restore rules; autosave itself needs a browser)
 import assert from 'node:assert/strict';
-import { projectFileName, projectFromJson, projectToJson, restoredStatus, toStored, FORMAT_VERSION } from '../src/lib/storage.ts';
+import { projectFileName, projectFromJson, projectToJson, referencedImageIds, restoredStatus, toStored, FORMAT_VERSION } from '../src/lib/storage.ts';
 import type { Figure, Page } from '../src/types.ts';
 
 const fig: Figure = { id: 1, box: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 }, alt: 'graph of u(t)', caption: '', src: 'data:image/png;base64,AAAA', needsReview: false, width: 60, align: 'center', wrap: false, besideLines: 0 };
@@ -18,9 +18,14 @@ assert.equal(restoredStatus({ status: 'error', source: '', figures: [] }), 'erro
 const stored = toStored(page({ status: 'transcribing' }));
 assert.equal(stored.status, 'done');
 assert(!('url' in stored) && !('image' in stored), 'object URL and image are not part of the record');
+assert(!('dismissedIssues' in stored), 'empty/absent dismissedIssues is omitted from stored record');
 
-/* project file round trip: text, notes, figures, title, and the exact image bytes */
-const pages = [page({}), page({ id: 'p2', label: 'Lesson21.pdf, page 2', status: 'idle', source: '', figures: [], image: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }) })];
+const dismissedKeys = ['alt-check:fig:1', 'latex:blk:abc123'];
+const storedWithDismissed = toStored(page({ dismissedIssues: dismissedKeys }));
+assert.deepEqual(storedWithDismissed.dismissedIssues, dismissedKeys);
+
+/* project file round trip: text, notes, figures, title, dismissedIssues, and the exact image bytes */
+const pages = [page({ dismissedIssues: dismissedKeys }), page({ id: 'p2', label: 'Lesson21.pdf, page 2', status: 'idle', source: '', figures: [], image: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }) })];
 const json = await projectToJson({ title: 'Lesson21', titleAuto: true, pageMarkers: false }, pages);
 const back = projectFromJson(json);
 assert.equal(back.title, 'Lesson21');
@@ -28,6 +33,8 @@ assert.equal(back.pageMarkers, false);
 assert.equal(back.pages.length, 2);
 assert.equal(back.pages[0].source, pages[0].source);
 assert.deepEqual(back.pages[0].figures, [fig]);
+assert.deepEqual(back.pages[0].dismissedIssues, dismissedKeys);
+assert.equal(back.pages[1].dismissedIssues, undefined);
 assert.equal(back.pages[1].status, 'idle');
 assert.deepEqual(new Uint8Array(await back.pages[0].image.arrayBuffer()), bytes, 'image bytes preserved');
 assert.equal(back.pages[1].image.type, 'image/jpeg');
@@ -56,4 +63,15 @@ console.log('All storage tests passed.');
   assert.equal(f.status, 'done', 'failed Convert again keeps the page done (still exported)');
   assert.match(f.error ?? '', /previous version is kept.*Ollama error 500/);
   console.log('Failed-conversion tests passed.');
+}
+
+/* ---------------- recent session image GC reference tracking ---------------- */
+{
+  const active = { pages: [{ id: 'a1' }, { id: 'shared' }] };
+  const recents = [{ pages: [{ id: 'r1' }, { id: 'shared' }] }, { pages: [{ id: 'r2' }] }];
+  assert.deepEqual(referencedImageIds(active, recents), new Set(['a1', 'shared', 'r1', 'r2']));
+  assert.deepEqual(referencedImageIds(active, [recents[1]]), new Set(['a1', 'shared', 'r2']));
+  assert.deepEqual(referencedImageIds(active, []), new Set(['a1', 'shared']));
+  assert.deepEqual(referencedImageIds(undefined, []), new Set());
+  console.log('Recent-session reference tests passed.');
 }
