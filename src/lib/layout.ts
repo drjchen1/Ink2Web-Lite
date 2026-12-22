@@ -419,6 +419,127 @@ export function analyzeLayout(map: InkMap): Layout {
       }
     }
 
+  // Post-merge box-frame filter: handwritten boxes around formulas often have a broken
+  // corner or gaps along the bottom edge for upward annotation arrows, so individual
+  // border strokes fail single-component `isBoxFrame` above. Check the merged `occ` grid.
+  const isMergedBoxFrame = (f: Comp): boolean => {
+    const w = cw(f);
+    const h = ch(f);
+    if (w < h * 1.6 || w < unit * 6 || h < unit * 3) return false;
+    const bx = Math.max(2, Math.min(Math.round(w * 0.09), Math.round(unit * 3)));
+    const by = Math.max(2, Math.round(h * 0.24));
+    let topCols = 0;
+    let botCols = 0;
+    for (let x = f.x0; x <= f.x1; x++) {
+      let hasTop = false;
+      for (let y = f.y0; y <= Math.min(f.y1, f.y0 + by); y++)
+        if (occ[y * gw + x]) {
+          hasTop = true;
+          break;
+        }
+      if (hasTop) topCols++;
+      let hasBot = false;
+      for (let y = Math.max(f.y0, f.y1 - by); y <= f.y1; y++)
+        if (occ[y * gw + x]) {
+          hasBot = true;
+          break;
+        }
+      if (hasBot) botCols++;
+    }
+    let leftRows = 0;
+    let rightRows = 0;
+    for (let y = f.y0; y <= f.y1; y++) {
+      let hasL = false;
+      for (let x = f.x0; x <= Math.min(f.x1, f.x0 + bx); x++)
+        if (occ[y * gw + x]) {
+          hasL = true;
+          break;
+        }
+      if (hasL) leftRows++;
+      let hasR = false;
+      for (let x = Math.max(f.x0, f.x1 - bx); x <= f.x1; x++)
+        if (occ[y * gw + x]) {
+          hasR = true;
+          break;
+        }
+      if (hasR) rightRows++;
+    }
+    const topCov = topCols / w;
+    const botCov = botCols / w;
+    const leftCov = leftRows / h;
+    const rightCov = rightRows / h;
+    if (!(((topCov >= 0.55 && botCov >= 0.35) || (botCov >= 0.55 && topCov >= 0.35)) && leftCov >= 0.45 && rightCov >= 0.45)) {
+      return false;
+    }
+
+    const inX = Math.max(2, Math.min(Math.round(w * 0.06), Math.round(unit * 1.5)));
+    const inY = Math.max(2, Math.min(Math.round(h * 0.14), Math.round(unit * 1.5)));
+    const ix0 = f.x0 + inX;
+    const ix1 = f.x1 - inX;
+    const iy0 = f.y0 + inY;
+    const iy1 = f.y1 - inY;
+    if (ix1 <= ix0 || iy1 <= iy0) return false;
+    const innerW = ix1 - ix0 + 1;
+    const innerH = iy1 - iy0 + 1;
+    const interiorArea = innerW * innerH;
+    let interiorInk = 0;
+    for (let y = iy0; y <= iy1; y++) {
+      const row = y * gw;
+      for (let x = ix0; x <= ix1; x++) if (occ[row + x]) interiorInk++;
+    }
+    if (interiorInk < unit * 2 || interiorInk / interiorArea >= 0.45) return false;
+
+    const visited = new Uint8Array(interiorArea);
+    const q: number[] = [];
+    for (let sy = iy0; sy <= iy1; sy++) {
+      for (let sx = ix0; sx <= ix1; sx++) {
+        if (!occ[sy * gw + sx]) continue;
+        const startIdx = (sy - iy0) * innerW + (sx - ix0);
+        if (visited[startIdx]) continue;
+        visited[startIdx] = 1;
+        q.push(sx, sy);
+        let minX = sx;
+        let maxX = sx;
+        let minY = sy;
+        let maxY = sy;
+        while (q.length) {
+          const cy = q.pop()!;
+          const cx = q.pop()!;
+          if (cx < minX) minX = cx;
+          if (cx > maxX) maxX = cx;
+          if (cy < minY) minY = cy;
+          if (cy > maxY) maxY = cy;
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = cy + dy;
+            if (ny < iy0 || ny > iy1) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = cx + dx;
+              if (nx < ix0 || nx > ix1 || !occ[ny * gw + nx]) continue;
+              const nIdx = (ny - iy0) * innerW + (nx - ix0);
+              if (!visited[nIdx]) {
+                visited[nIdx] = 1;
+                q.push(nx, ny);
+              }
+            }
+          }
+        }
+        const compW = maxX - minX + 1;
+        const compH = maxY - minY + 1;
+        if (compH >= Math.max(unit * 4.5, innerH * 0.6) && compW >= unit * 3.5) return false;
+      }
+    }
+    return true;
+  };
+
+  const rejectedBoxes: Comp[] = [];
+  const keptFigs: Comp[] = [];
+  for (const f of figs) {
+    if (isMergedBoxFrame(f)) rejectedBoxes.push(f);
+    else keptFigs.push(f);
+  }
+  figs.length = 0;
+  figs.push(...keptFigs);
+
   const pad = 1;
   const figures = figs
     .map((f) => ({
@@ -432,12 +553,18 @@ export function analyzeLayout(map: InkMap): Layout {
   // 7. Text lines: rows of ink outside figures (and box frames), grouped into bands.
   const inFig = (x: number, y: number) =>
     figs.some((f) => x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1);
+  const onRejectedBorder = (x: number, y: number) =>
+    rejectedBoxes.some((b) => {
+      if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) return false;
+      const bInX = Math.max(2, Math.min(Math.round(cw(b) * 0.06), Math.round(unit * 1.5)));
+      return x <= b.x0 + bInX || x >= b.x1 - bInX || y <= b.y0 + 2 || y >= b.y1 - 2;
+    });
   const rowMin = new Int32Array(gh).fill(gw);
   const rowMax = new Int32Array(gh).fill(-1);
   const rowCount = new Int32Array(gh);
   for (let y = 0; y < gh; y++)
     for (let x = 0; x < gw; x++)
-      if (occ[y * gw + x] && !boxFrames.has(label[y * gw + x]) && !inFig(x, y)) {
+      if (occ[y * gw + x] && !boxFrames.has(label[y * gw + x]) && !inFig(x, y) && !onRejectedBorder(x, y)) {
         rowCount[y]++;
         if (x < rowMin[y]) rowMin[y] = x;
         if (x > rowMax[y]) rowMax[y] = x;

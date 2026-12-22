@@ -34,6 +34,18 @@ assert.equal(clapTextLabels('\\underset{\\substack{\\uparrow\\\\ \\text{new ampl
 assert.equal(clapTextLabels('\\underbrace{e^{rt}}_{\\text{never } 0}'), '\\underbrace{e^{rt}}_{\\mathclap{\\text{never } 0}}');
 assert.equal(clapTextLabels('\\underbrace{\\sin(-\\delta)}_{-\\sin(\\delta)}'), '\\underbrace{\\sin(-\\delta)}_{-\\sin(\\delta)}');
 assert.equal(clapTextLabels('\\overset{\\mathclap{\\text{x}}}{y}'), '\\overset{\\mathclap{\\text{x}}}{y}', 'idempotent');
+{
+  const longBrace =
+    '= \\underbrace{\\lim_{a \\to \\infty} -\\frac{1}{s} e^{-sa}}_{\\text{for the integral to converge, this limit MUST exist}} + \\frac{1}{s}';
+  const wrapped = clapTextLabels(longBrace);
+  assert(wrapped.includes('\\substack{\\text{for the integral to converge,}\\\\ \\text{this limit MUST exist}}'), wrapped);
+  assert(!wrapped.includes('\\mathclap'), 'long brace wraps into substack without mathclap');
+  assert.equal(clapTextLabels(wrapped), wrapped, 'wrapped substack is idempotent');
+  assert.deepEqual(latexWarnings(`$$${wrapped}$$`), []);
+  const inlineArrow =
+    '$$\\mathcal{L}\\{1\\} = \\int_0^\\infty 1 \\cdot e^{-st}\\,dt \\quad \\leftarrow\\ \\text{variable is } t \\text{ so } s \\text{ is a ``constant\'\'}$$';
+  assert.deepEqual(latexWarnings(inlineArrow), []);
+}
 
 /* ---- HTML color markup from models is normalized ---- */
 assert.equal(normalizeColorMarkup('a <span style="color: red;">note</span> b'), 'a [[red: note]] b');
@@ -78,22 +90,35 @@ const where = r('$$x = y$$\n[[note: \\omega | frequency]]\n[[note red: -0.3 | up
 assert(where.includes('<span class="ink">where \\(\\omega\\) is the frequency and <span class="ink ink-red">\\(-0.3\\) is upward</span>.</span>'), where);
 assert.deepEqual(latexWarnings('$$x$$\n[[note: |q| | absolute value]]'), [], 'pipes in a note do not trip the $ check');
 
-/* ---- 1.7: arrows/braces the model drew anyway are moved into notes ---- */
+/* ---- 1.7: arrows the model drew anyway are moved into notes; braces stay inline ---- */
 assert.deepEqual(extractAnnotations('u(t) = \\underset{\\substack{\\uparrow\\\\ \\text{new amplitude}}}{R}\\cos(7t)'), {
   tex: 'u(t) = R\\cos(7t)',
   notes: [{ target: 'R', label: 'new amplitude' }],
 });
-assert.deepEqual(extractAnnotations('R\\cos(\\overbrace{\\omega t}^{a}\\overbrace{-\\delta}^{b})'), {
+assert.deepEqual(extractAnnotations('R\\cos(\\overbrace{\\omega t}^{a}\\overbrace{-\\delta}^{b})', { keepBraces: false }), {
   tex: 'R\\cos(\\omega t-\\delta)',
   notes: [{ target: '\\omega t', label: 'a' }, { target: '-\\delta', label: 'b' }],
 });
+assert.deepEqual(extractAnnotations('R\\cos(\\overbrace{\\omega t}^{a}\\overbrace{-\\delta}^{b})'), {
+  tex: 'R\\cos(\\overbrace{\\omega t}^{a}\\overbrace{-\\delta}^{b})',
+  notes: [],
+});
 assert.deepEqual(extractAnnotations('\\underbrace{\\cos(-\\delta)}_{\\cos(\\delta)} - \\underbrace{x}'), {
-  tex: '\\cos(-\\delta) - x',
-  notes: [{ target: '\\cos(-\\delta)', label: '\\cos(\\delta)' }],
+  tex: '\\underbrace{\\cos(-\\delta)}_{\\cos(\\delta)} - x',
+  notes: [],
 });
 assert.equal(
   annotationsToNotes('$$=R\\big(\\cos(\\omega t)\\underbrace{\\cos(-\\delta)}_{\\cos(\\delta)}\\big)$$\nnext line'),
-  '$$=R\\big(\\cos(\\omega t)\\cos(-\\delta)\\big)$$\n[[note: \\cos(-\\delta) | \\cos(\\delta)]]\nnext line',
+  '$$=R\\big(\\cos(\\omega t)\\underbrace{\\cos(-\\delta)}_{\\cos(\\delta)}\\big)$$\nnext line',
+);
+assert.equal(
+  annotationsToNotes('$$=R\\big(\\cos(\\omega t)\\underbrace{\\cos(-\\delta)}_{\\text{same sign}}\\big)$$'),
+  '$$=R\\big(\\cos(\\omega t)\\underbrace{\\cos(-\\delta)}_{\\text{same sign}}\\big)$$',
+);
+assert.equal(
+  cleanModelOutput('$$=\\underbrace{e^{-sa}}_{for the integral to converge, s > 0}$$'),
+  '$$=\\underbrace{e^{-sa}}_{\\text{for the integral to converge, } s > 0}$$',
+  'un-\\text-ed brace label with words is normalized',
 );
 assert.equal(
   annotationsToNotes('so $\\underset{\\text{start}}{x_0}$ here'),

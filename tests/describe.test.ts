@@ -1,6 +1,7 @@
 // Run: npm test   (3.2: figure titles and detailed descriptions; the "page cards" export)
 import assert from 'node:assert/strict';
 import { DESCRIBE_SCHEMA, describePrompt, describedPatch, parseDescription, plainTitle, tidyDescription, tidyTitle } from '../src/lib/describe.ts';
+import { isNoneVeto } from '../src/lib/prompts.ts';
 import { buildDocument, descriptionHtml, figureHtml, figureTitleHtml, plainMath } from '../src/lib/exportHtml.ts';
 import { projectFromJson, projectToJson } from '../src/lib/storage.ts';
 import type { Figure, Page } from '../src/types.ts';
@@ -47,6 +48,19 @@ assert.deepEqual(DESCRIBE_SCHEMA.required, ['title', 'description']);
 const prompt = describePrompt('NOTES HERE');
 assert(prompt.includes('NOTES HERE') && prompt.endsWith('Answer with the JSON only.'));
 assert(prompt.includes('"title"') && prompt.includes('"description"'));
+assert(!prompt.includes('NONE'), 'default describePrompt stays unchanged');
+const vetoPrompt = describePrompt('NOTES HERE', true);
+assert(vetoPrompt.includes('{"title": "NONE", "description": ""}'), 'autoDetected describePrompt allows NONE veto');
+
+/* ---------------- NONE veto for non-figure auto-detected crops ---------------- */
+assert.equal(isNoneVeto('NONE'), true);
+assert.equal(isNoneVeto(' "none." '), true);
+assert.equal(isNoneVeto('Not a figure'), true);
+assert.equal(isNoneVeto('None of the curves intersect'), false);
+assert.equal(isNoneVeto('Graph of y = x^2'), false);
+const vetoed = parseDescription('{"title": "NONE", "description": ""}');
+assert.deepEqual(vetoed, { title: '', alt: '', description: '', notAFigure: true });
+assert.deepEqual(describedPatch(vetoed!), {});
 
 /* ---------------- figures in the document ---------------- */
 const fig = (over: Partial<Figure> = {}): Figure => ({

@@ -73,9 +73,18 @@ export interface ChatRequest {
   onWait?: (seconds: number) => void;
 }
 
-export class OllamaError extends Error {}
+export type ModelErrorCode = 'unreachable' | 'auth' | 'rate_limit' | 'missing_projector' | 'http';
+
+export class OllamaError extends Error {
+  readonly code?: ModelErrorCode;
+  constructor(message: string, code?: ModelErrorCode) {
+    super(message);
+    this.code = code;
+  }
+}
 
 const trimSlash = (u: string) => u.replace(/\/+$/, '');
+const UNREACHABLE_OLLAMA_MSG = 'Cannot reach Ollama. Open the Ollama app (or run "ollama serve") and try again.';
 
 async function request(url: string, init?: RequestInit): Promise<Response> {
   let res: Response;
@@ -83,9 +92,7 @@ async function request(url: string, init?: RequestInit): Promise<Response> {
     res = await fetch(url, init);
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
-    throw new OllamaError(
-      `Cannot reach Ollama at ${url.replace(/\/api\/.*$/, '')}. Is Ollama running? (Try "ollama serve".)`,
-    );
+    throw new OllamaError(UNREACHABLE_OLLAMA_MSG, 'unreachable');
   }
   if (!res.ok) {
     let detail = '';
@@ -94,7 +101,14 @@ async function request(url: string, init?: RequestInit): Promise<Response> {
     } catch {
       /* body not JSON */
     }
-    throw new OllamaError(`Ollama error ${res.status}${detail ? `: ${detail}` : ''}`);
+    if (
+      res.status === 502 ||
+      ((res.status === 503 || res.status === 504) &&
+        /proxy failed reaching|econnrefused|connection refused|connect error/i.test(detail))
+    ) {
+      throw new OllamaError(UNREACHABLE_OLLAMA_MSG, 'unreachable');
+    }
+    throw new OllamaError(`Ollama error ${res.status}${detail ? `: ${detail}` : ''}`, 'http');
   }
   return res;
 }
@@ -180,6 +194,7 @@ export async function chat(req: ChatRequest): Promise<string> {
     ) {
       return new OllamaError(
         `Ollama cannot feed images to "${req.model}" because its vision projector (mmproj) is missing. Many Hugging Face "-i1-GGUF" repos contain only the text weights — pull a GGUF repo that bundles mmproj-*.gguf (or combine the model GGUF and mmproj GGUF in an Ollama Modelfile), or pick a bundled vision model such as qwen3.5:4b-mlx.`,
+        'missing_projector',
       );
     }
     return err;
@@ -275,5 +290,75 @@ export async function unloadModel(baseUrl: string, model: string): Promise<boole
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+export interface PullProgress {
+  status: string;
+  completed?: number;
+  total?: number;
+  percent?: number;
+}
+
+/** Downloads an Ollama model via `/api/pull` with streaming progress updates. */
+export async function pullModel(
+  baseUrl: string,
+  model: string,
+  onProgress?: (p: PullProgress) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await request(`${trimSlash(baseUrl)}/api/pull`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, stream: true }),
+    signal,
+  });
+  if (!res.body) throw new OllamaError('Ollama returned an empty response while downloading.', 'http');
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const handleLine = (line: string): void => {
+    if (!line.trim()) return;
+    let msg: { status?: string; completed?: number; total?: number; error?: string };
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (msg.error) throw new OllamaError(msg.error, 'http');
+    const completed = typeof msg.completed === 'number' ? msg.completed : undefined;
+    const total = typeof msg.total === 'number' ? msg.total : undefined;
+    const percent =
+      total !== undefined && total > 0 && completed !== undefined && completed >= 0
+        ? Math.min(100, Math.round((completed / total) * 100))
+        : undefined;
+    onProgress?.({
+      status: msg.status ?? 'Downloading…',
+      completed,
+      total,
+      percent,
+    });
+  };
+
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, nl);
+        buffer = buffer.slice(nl + 1);
+        handleLine(line);
+      }
+    }
+    handleLine(buffer);
+  } catch (e) {
+    await reader.cancel().catch(() => undefined);
+    throw e;
+  } finally {
+    reader.releaseLock?.();
   }
 }

@@ -1,6 +1,6 @@
 // Run: npm test
 import assert from 'node:assert/strict';
-import { buildDocument, figureHtml, looksLikeFileName, plainMath, polishAlt, withWrapEnds } from '../src/lib/exportHtml.ts';
+import { buildDocument, figureHtml, looksLikeFileName, pageHtml, plainMath, polishAlt, withWrapEnds } from '../src/lib/exportHtml.ts';
 import type { Figure, Page } from '../src/types.ts';
 
 for (const t of ['DOC101626-10162026010500', 'IMG_2041', 'scan 3', 'Document', 'Lesson20-1', 'notes_week3', ''])
@@ -64,4 +64,12 @@ console.log('All export tests passed.');
   assert.equal(fileSlug('   '), 'notes');
   assert.equal(projectFileName('Lecture 3: Springs'), 'lecture-3-springs.ink2web.json', 'project and HTML use the same name');
   console.log('File name tests passed.');
+}
+
+/* ---------------- pipe tables stay intact in Page cards look ---------------- */
+{
+  const tblPage = page('| Eigenvalue | Vector |\n| --- | --- |\n| $\\lambda = 2$ | $v_1$ |');
+  const cards = pageHtml(tblPage, 1, undefined, 'cards');
+  assert(cards.includes('<table>') && cards.includes('<th scope="col">Eigenvalue</th>'), cards);
+  assert(!cards.includes('<p>| Eigenvalue'), 'table rows not split into paragraphs');
 }

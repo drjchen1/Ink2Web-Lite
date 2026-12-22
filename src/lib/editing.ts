@@ -215,7 +215,7 @@ export function moveAltToNotes(
  * Markup toolbar
  * ------------------------------------------------------------------------------- */
 
-export type Mark = 'math' | 'display' | 'note' | 'box' | 'callout' | 'columns' | 'vdots' | 'underline' | 'heading' | `color:${string}`;
+export type Mark = 'math' | 'display' | 'note' | 'underbrace' | 'arrow-note' | 'box' | 'callout' | 'columns' | 'vdots' | 'underline' | 'heading' | `color:${string}`;
 
 /** Maps a keyboard shortcut (⌘/Ctrl + M, Shift+M, B, U) to a toolbar mark. */
 export function shortcutMark(e: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): Mark | null {
@@ -324,6 +324,52 @@ export function applyMark(text: string, s: number, e: number, mark: Mark): Edit 
     return { from: at, to: at, insert, selStart: cursor, selEnd: cursor };
   }
 
+  if (mark === 'underbrace') {
+    if (math) {
+      if (sel) {
+        const before = `\\underbrace{${sel}}_{\\text{`;
+        return { from: s, to: e, insert: `${before}}}`, selStart: s + before.length, selEnd: s + before.length };
+      }
+      const before = '\\underbrace{';
+      return { from: s, to: e, insert: `${before}}_{\\text{}}`, selStart: s + before.length, selEnd: s + before.length };
+    }
+    const d = sel.match(/^\$\$([\s\S]*)\$\$$/);
+    if (d) {
+      const before = `$$\\underbrace{${d[1]}}_{\\text{`;
+      return { from: s, to: e, insert: `${before}}}$$`, selStart: s + before.length, selEnd: s + before.length };
+    }
+    const i = sel.match(/^\$([\s\S]*)\$$/);
+    if (i) {
+      const before = `$\\underbrace{${i[1]}}_{\\text{`;
+      return { from: s, to: e, insert: `${before}}}$`, selStart: s + before.length, selEnd: s + before.length };
+    }
+    if (sel) {
+      const before = `$$\\underbrace{${sel}}_{\\text{`;
+      return { from: s, to: e, insert: `${before}}}$$`, selStart: s + before.length, selEnd: s + before.length };
+    }
+    const before = '$$\\underbrace{';
+    return { from: s, to: e, insert: `${before}}_{\\text{}}$$`, selStart: s + before.length, selEnd: s + before.length };
+  }
+
+  if (mark === 'arrow-note') {
+    if (math) {
+      const before = '\\quad \\leftarrow\\ \\text{';
+      return { from: s, to: e, insert: `${before}${sel}}`, selStart: s + before.length, selEnd: s + before.length + sel.length };
+    }
+    const ls = lineStart(text, s);
+    const le = lineEnd(text, e);
+    const line = text.slice(ls, le);
+    if (s === e && line.trimEnd().endsWith('$$')) {
+      const closeAt = ls + line.lastIndexOf('$$');
+      if (isInMath(text, closeAt)) {
+        const before = '\\quad \\leftarrow\\ \\text{';
+        return { from: closeAt, to: closeAt, insert: `${before}}`, selStart: closeAt + before.length, selEnd: closeAt + before.length };
+      }
+    }
+    const before = '$\\leftarrow\\ \\text{';
+    return { from: s, to: e, insert: `${before}${sel}}$`, selStart: s + before.length, selEnd: s + before.length + sel.length };
+  }
+
   if (mark === 'vdots') {
     const at = afterBlockLine(text, e);
     const insert = '\n$$\\vdots$$';
@@ -383,6 +429,7 @@ export interface ReviewItem {
   kind: PageIssue['kind'];
   text: string;
   figure?: number;
+  autoDetected?: boolean;
   block?: number;
 }
 
@@ -507,7 +554,15 @@ export function collectReviewItems(pages: Page[]): ReviewItem[] {
     const pageNo = idx + 1;
     const dismissed = new Set(p.dismissedIssues ?? []);
     for (const iss of pageIssues({ source: '', figures: p.figures, error: p.error, dismissedIssues: p.dismissedIssues })) {
-      items.push({ pageId: p.id, pageNo, kind: iss.kind, text: iss.text, ...(iss.figure !== undefined ? { figure: iss.figure } : {}) });
+      const fig = iss.figure !== undefined ? p.figures.find((f) => f.id === iss.figure) : undefined;
+      items.push({
+        pageId: p.id,
+        pageNo,
+        kind: iss.kind,
+        text: iss.text,
+        ...(iss.figure !== undefined ? { figure: iss.figure } : {}),
+        ...(fig?.autoDetected ? { autoDetected: true } : {}),
+      });
     }
     const blocks = splitBlocks(p.source, wrapEndLines(p.source, p.figures));
     blocks.forEach((b, bi) => {
@@ -604,6 +659,22 @@ export function dismissAllPageIssues(
   return patch;
 }
 
+/**
+ * Removes figure `id` and its `[[FIGURE id]]` marker from `page`, clearing
+ * `besidePrevious` on any partner figure that followed it in the same row.
+ */
+export function removeFigureFromPage(
+  page: Pick<Page, 'source' | 'figures'>,
+  id: number,
+): Pick<Page, 'source' | 'figures'> {
+  const row = figureRows(page.source, page.figures).find((r) => r.includes(id));
+  const after = row && row.indexOf(id) + 1 < row.length ? row[row.indexOf(id) + 1] : null;
+  return {
+    figures: page.figures.filter((f) => f.id !== id).map((f) => (f.id === after ? { ...f, besidePrevious: false } : f)),
+    source: page.source.replace(new RegExp(`\\n*\\[\\[\\s*FIGURE\\s+${id}\\s*\\]\\]\\n*`, 'gi'), '\n\n').trim(),
+  };
+}
+
 /* ---------------------------------------------------------------------------------
  * Scan spotlight band estimation, math snippet palette & block split/merge (3.5)
  * ------------------------------------------------------------------------------- */
@@ -682,6 +753,9 @@ export interface MathSnippet {
 export const MATH_SNIPPETS: MathSnippet[] = [
   { id: 'frac', label: 'a/b', template: '\\frac{|}{}', title: 'Fraction \\frac{a}{b}' },
   { id: 'sqrt', label: '√', template: '\\sqrt{|}', title: 'Square root \\sqrt{...}' },
+  { id: 'underbrace', label: '⏟', template: '\\underbrace{|}_{\\text{}}', title: 'Underbrace with label \\underbrace{...}_{\\text{...}}' },
+  { id: 'overbrace', label: '⏞', template: '\\overbrace{|}^{\\text{}}', title: 'Overbrace with label \\overbrace{...}^{\\text{...}}' },
+  { id: 'arrow-note', label: '← note', template: '\\quad \\leftarrow\\ \\text{|}', title: 'Inline arrow comment \\quad \\leftarrow\\ \\text{...}' },
   { id: 'int', label: '∫', template: '\\int_{|}^{}', title: 'Integral \\int_a^b' },
   { id: 'sum', label: '∑', template: '\\sum_{|}^{}', title: 'Summation \\sum_{n=0}^{\\infty}' },
   { id: 'lim', label: 'lim', template: '\\lim_{|}', title: 'Limit \\lim_{x \\to a}' },

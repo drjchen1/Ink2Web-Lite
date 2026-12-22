@@ -79,6 +79,31 @@ assert.equal(run('$$a = b$$\nlater', 3, 3, 'vdots').out, '$$a = b$$\n$$\\vdots$$
 assert.equal(run('Damped vibration\nbody', 3, 3, 'heading').out, '## Damped vibration\nbody');
 assert.equal(run('## Damped vibration', 5, 5, 'heading').out, 'Damped vibration');
 
+/* ---------------- underbrace and inline arrow-note marks ---------------- */
+{
+  const ubInMath = applyMark('$$e^{-sa} + 1$$', 2, 9, 'underbrace');
+  assert.equal(applyEdit('$$e^{-sa} + 1$$', ubInMath), '$$\\underbrace{e^{-sa}}_{\\text{}} + 1$$');
+  assert.equal(ubInMath.selStart, '$$\\underbrace{e^{-sa}}_{\\text{'.length);
+
+  const ubEmptyInMath = applyMark('$$x$$', 2, 2, 'underbrace');
+  assert.equal(applyEdit('$$x$$', ubEmptyInMath), '$$\\underbrace{}_{\\text{}}x$$');
+  assert.equal(ubEmptyInMath.selStart, '$$\\underbrace{'.length);
+
+  const ubInline = applyMark('$x$', 0, 3, 'underbrace');
+  assert.equal(applyEdit('$x$', ubInline), '$\\underbrace{x}_{\\text{}}$');
+
+  const arrInMath = applyMark('$$x = 1$$', 7, 7, 'arrow-note');
+  assert.equal(applyEdit('$$x = 1$$', arrInMath), '$$x = 1\\quad \\leftarrow\\ \\text{}$$');
+  assert.equal(arrInMath.selStart, '$$x = 1\\quad \\leftarrow\\ \\text{'.length);
+
+  const arrAtClose = applyMark('$$x = 1$$', 9, 9, 'arrow-note');
+  assert.equal(applyEdit('$$x = 1$$', arrAtClose), '$$x = 1\\quad \\leftarrow\\ \\text{}$$');
+  assert.equal(arrAtClose.selStart, '$$x = 1\\quad \\leftarrow\\ \\text{'.length);
+
+  const arrOutside = applyMark('comment', 0, 7, 'arrow-note');
+  assert.equal(applyEdit('comment', arrOutside), '$\\leftarrow\\ \\text{comment}$');
+}
+
 /* ---------------- 1.9.4: alt text check and Move to notes ---------------- */
 // Flagged: what the model actually wrote for the Fundamental Theorem page.
 const bad = 'graph with x-axis labeled a to b, y-axis, shaded region under curve from a to b, with text " $\\int_a^b f(x) \\, dx$ is area of the shaded region." written beside it';

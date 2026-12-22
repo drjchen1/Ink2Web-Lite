@@ -11,6 +11,7 @@ import {
   moveAltToNotes,
   pageBlocks,
   pageIssues,
+  removeFigureFromPage,
   shortcutMark,
   splitBlocks,
   type Block,
@@ -519,14 +520,7 @@ export const PageView = memo(function PageView(props: Props) {
   };
 
   const removeFigure = (id: number) => {
-    const p = latest.current;
-    // The figure after it in a row no longer has its partner; don't let it join another one.
-    const row = figureRows(p.source, p.figures).find((r) => r.includes(id));
-    const after = row && row.indexOf(id) + 1 < row.length ? row[row.indexOf(id) + 1] : null;
-    applyPageEdit({
-      figures: p.figures.filter((f) => f.id !== id).map((f) => (f.id === after ? { ...f, besidePrevious: false } : f)),
-      source: p.source.replace(new RegExp(`\\n*\\[\\[\\s*FIGURE\\s+${id}\\s*\\]\\]\\n*`, 'gi'), '\n\n').trim(),
-    });
+    applyPageEdit(removeFigureFromPage(latest.current, id));
     if (active === id) setActive(null);
     setNote(`Figure ${id} deleted.`);
   };

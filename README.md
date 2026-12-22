@@ -6,10 +6,10 @@ By default, everything runs **locally on your own computer** using a vision mode
 
 - **Private by default** — notes never leave your machine when running with Ollama.
 - **No cloud lock-in or required keys** — works offline after initial model download.
-- **Runs on everyday hardware** — works with any Ollama vision model and is recommended in order for 3B–4B everyday local models (`qwen3.5:4b-mlx`, `qwen3-vl:4b-instruct-q4_K_M`, `qwen2.5vl:3b`) on 8 GB and 16 GB+ laptops, with optional support for larger local models or **[Purdue GenAI Studio](#purdue-genai-studio-optional)**.
+- **Runs on everyday hardware** — works with any Ollama vision model and works best with `qwen3.5:4b-mlx` (Apple Silicon), `qwen3-vl:4b-instruct` (Windows/Linux/Intel Mac), or `glm-ocr` (fast option for simpler documents), with optional support for larger local models or **[Purdue GenAI Studio](#purdue-genai-studio-optional)**.
 - **Human-in-the-loop editing** — Ink2Web Lite prepares a faithful first draft; you inspect beside the original, click any paragraph, equation, or figure to refine it, and export when ready.
 
-Version **3.6.0** · User guide: **[HELP.md](HELP.md)** · Redraw engine reference: **[docs/REDRAW.md](docs/REDRAW.md)** · Training-set tools: **[docs/TRAINSET.md](docs/TRAINSET.md)**
+Version **3.6.1** · User guide: **[HELP.md](HELP.md)** · Redraw engine reference: **[docs/REDRAW.md](docs/REDRAW.md)** · Training-set tools: **[docs/TRAINSET.md](docs/TRAINSET.md)**
 
 ---
 
@@ -39,18 +39,17 @@ Version **3.6.0** · User guide: **[HELP.md](HELP.md)** · Redraw engine referen
 
 ### 1. Install Ollama & Pull a Vision Model
 
-- **macOS (Apple Silicon):** Install Node.js (`brew install node` or installer) and Ollama, launch Ollama once, then pull the MLX build (or Qwen3-VL 4B):
+- **macOS (Apple Silicon):** Install Ollama (plus Node.js 22.6+ if building from source), launch Ollama once, then pull `qwen3.5:4b-mlx` (or `glm-ocr` for simpler documents):
   ```bash
   ollama pull qwen3.5:4b-mlx
-  # cross-platform / fallback options:
-  ollama pull qwen3-vl:4b-instruct-q4_K_M
-  ollama pull qwen2.5vl:3b
+  # fast option for simpler documents:
+  ollama pull glm-ocr
   ```
-- **Windows / Linux / Intel Mac:** Install Node.js and Ollama (on Linux: `curl -fsSL https://ollama.com/install.sh | sh`), then pull Qwen3-VL 4B Instruct (or Qwen2.5-VL 3B):
+- **Windows / Linux / Intel Mac:** Install Ollama (on Linux: `curl -fsSL https://ollama.com/install.sh | sh`), then pull `qwen3-vl:4b-instruct` (or `glm-ocr` for simpler documents):
   ```bash
-  ollama pull qwen3-vl:4b-instruct-q4_K_M
-  # or lighter 3B fallback:
-  ollama pull qwen2.5vl:3b
+  ollama pull qwen3-vl:4b-instruct
+  # fast option for simpler documents:
+  ollama pull glm-ocr
   ```
 
 ### 2. Download/clone and Run Ink2Web Lite
@@ -64,11 +63,25 @@ npm run dev
 
 Open **http://localhost:5173** in Chrome, Edge, Firefox, or Safari. Drop a PDF or page images anywhere in the window, pick your model in the top bar, and click **Convert this page** or **Convert all**.
 
-For a compiled production preview on `http://localhost:4173`:
+#### Zero-dependency Python 3 launcher (`start.sh`)
+
+If `dist/` is already built (or built automatically via `--build`), you can serve Ink2Web Lite and proxy Ollama / GenAI Studio without running Vite or keeping Node open:
+
+```bash
+./start.sh              # starts serve.py on http://127.0.0.1:5173 and opens the browser
+./start.sh --build      # rebuilds dist/ with npm run build first
+NO_OPEN=1 ./start.sh    # starts the server without launching a browser tab
+```
+
+#### Compiled preview or macOS desktop app
+
+For a compiled Node preview on `http://localhost:4173`, or to bundle the native macOS `.app` / `.dmg` with Tauri:
 
 ```bash
 npm run build
 npm run preview
+# macOS desktop app (.app and .dmg in src-tauri/target/release/bundle/):
+npm run tauri:dmg
 ```
 
 > **Note:** Browsers isolate IndexedDB autosave by origin/port (`5173` vs `4173`). Use **Save** / **Open** (`.ink2web.json`) to move work between dev, preview, or another computer.
@@ -101,22 +114,21 @@ npm run convert -- --help
 
 ## Recommended Models
 
-**Any vision model** in Ollama or Purdue GenAI Studio works with the built-in prompts (including other OCR or multimodal models such as `LightOnOCR-3`, `ministral-3:3b`, `gemma4`, or `llama3.2-vision`). For everyday 8 GB laptops, try these local Ollama models in order:
+**Any vision model** in Ollama or Purdue GenAI Studio works with the built-in prompts. For everyday laptops, these three local Ollama models cover the core use cases:
 
-| Priority | Model | Install | Size & Notes |
-|---|---|---|---|
-| **1 (Primary)** | **Qwen3.5 4B (MLX)** | `ollama pull qwen3.5:4b-mlx` | Apple Silicon primary: strongest overall math transcription, layout fidelity, and Line-DSL redraws |
-| **2 (Secondary)** | **Qwen3-VL 4B Instruct (Q4\_K\_M)** | `ollama pull qwen3-vl:4b-instruct-q4_K_M` | ~3.3 GB · Fast cross-platform (Mac/Windows/Linux) non-thinking instruct VLM with strong math & LaTeX following |
-| **3 (Fallback)** | **Qwen2.5-VL 3B** | `ollama pull qwen2.5vl:3b` | ~3.2 GB · Lightweight, fast 3B fallback for tight 8 GB machines or simpler pages |
-| *(16 GB+ / GPUs)* | **Qwen3-VL 8B+ Instruct** | `ollama pull qwen3-vl:8b-instruct` | Higher accuracy on 16 GB+ machines — pair with the **Larger models** prompt |
+| Model | Install | Best For |
+|---|---|---|
+| **`qwen3.5:4b-mlx`** | `ollama pull qwen3.5:4b-mlx` | **Apple Silicon (M-series Macs):** strongest overall handwriting math transcription, layout fidelity, and SVG redraws |
+| **`qwen3-vl:4b-instruct`** | `ollama pull qwen3-vl:4b-instruct` | **Non-Apple systems (Windows, Linux, Intel Mac):** strong cross-platform math & LaTeX transcription |
+| **`glm-ocr`** | `ollama pull glm-ocr` | **Fast option:** quick OCR for simpler documents |
 
 ### Per-Task Thinking & Context Window (`num_ctx`)
 
 - **Automatic task-aware thinking:** Ink2Web Lite sets Ollama's `think` parameter per task automatically:
   - **Off (`think: false`):** Page transcription, cropped re-reads, short alt text, figure locating (`format`), detailed figure descriptions (`describe`), and Round 1 auto-redraw drafts — prevents chain-of-thought stalls and JSON grammar conflicts.
-  - **On (`think: true`):** Interactive manual figure redraws and Round 2 redraw repairs on thinking-capable ≥4B models (`qwen3.5:4b-mlx`, 8B+ models) so the model verifies geometry, bounds, and LaTeX carefully. Non-thinking instruct models (`qwen3-vl:4b-instruct-q4_K_M`, `qwen2.5vl:3b`) and ≤3B edge models keep thinking off automatically.
+  - **On (`think: true`):** Interactive manual figure redraws and Round 2 redraw repairs on thinking-capable ≥4B models (`qwen3.5:4b-mlx`, 8B+ models) so the model verifies geometry, bounds, and LaTeX carefully. Non-thinking instruct and compact OCR models (`qwen3-vl:4b-instruct`, `glm-ocr`) keep thinking off automatically.
 - **Context Window (`num_ctx`):**
-  - **8 GB machines:** **`4096`** with `qwen3.5:4b-mlx` or `qwen3-vl:4b-instruct-q4_K_M` to avoid swap, or **`4096–8192`** with `qwen2.5vl:3b` (weights plus KV cache share the ~5 GB usable GPU/unified RAM budget before hitting swap).
+  - **8 GB machines:** **`4096`** with `qwen3.5:4b-mlx` or `qwen3-vl:4b-instruct` to avoid swap, or **`4096–8192`** with `glm-ocr` (weights plus KV cache share the ~5 GB usable GPU/unified RAM budget before hitting swap).
   - **16 GB+ machines:** **`8192`** for standard pages, or **`12288–16384`** for dense **High detail** pages and multi-step figure redraws.
 
 ### Built-in Prompts & Customization
@@ -147,6 +159,13 @@ If you have access to [Purdue GenAI Studio](https://genai.rcac.purdue.edu), you 
 ---
 
 ## What's New
+
+### 3.6.1
+- **Native `\underbrace` / `\overbrace`, inline arrow comments, and smart commentary notes:** Keeps meaningful braces inline (with automatic balanced multi-line `\substack` wrapping for long brace labels via `mathtools`), transcribes end-of-line annotation arrows as `\quad \leftarrow\ \text{...}`, and adds `⏟ Brace` / `← Note` controls and snippets to `MarkupToolbar`.
+- **Three-layer boxed-expression figure fix:** Prevents hand-drawn boxed equations from producing stray auto-detected figures via a post-merge occupancy-grid frame detector (handling lifted-pen corners and arrow gaps), model `NONE` veto + `\boxed{...}` band cross-checking, and a one-click **Remove figure** button in the Review Queue bar.
+- **Guided first-run setup & workspace polish:** Adds `SetupGuide` (in-app Ollama model downloads with progress and desktop GenAI API key setup), dismissible review/export issues, a hidable left pages sidebar (`⌘\` / `Ctrl+\`), and clearable Recent sessions.
+- **Python 3 launcher (`start.sh` / `serve.py`) & macOS desktop bundle:** Run the built app and Ollama/GenAI proxy using only Python 3 (`./start.sh`) or bundle a native macOS `.app` / `.dmg` with Tauri (`npm run tauri:dmg`).
+- **Benchmark document & Page Cards table fix:** Adds a 4-page handwriting regression document ([`docs/BENCHMARK_TEST_DOC.md`](docs/BENCHMARK_TEST_DOC.md) and [`docs/BENCHMARK_TEST_DOC.html`](docs/BENCHMARK_TEST_DOC.html)) and fixes Markdown pipe-table grouping in `Page cards` export mode.
 
 ### 3.6.0
 - **Training-set tools (`npm run trainset`, [docs/TRAINSET.md](docs/TRAINSET.md)):** build a page-level fine-tuning data set for a small local model. A GenAI Studio "teacher" corrects the local model's draft while looking at the page (`teach`), you check the result in the app, and `collect` stores student / teacher / checked versions with correction counts. `freeze-test` fixes a never-trained-on test set, `score` measures any model on it (corrections per page, character error rate), and `export-mlx` writes train/valid/test JSONL (plus optional DPO/ORPO preference pairs) for LoRA fine-tuning with `mlx-vlm`.
@@ -232,6 +251,7 @@ PDF / Photo ──► Render page image + extract ink layout (margins, columns, 
 ```
 index.html                  App entry HTML
 figure-lab.html             Developer Figure Lab (Line-DSL v2 & Legacy JSON v1 sandbox)
+start.sh / serve.py         Zero-dependency Python 3 server & Ollama/GenAI proxy launcher
 cli/
   convert.ts                Headless batch CLI entry (npm run convert)
   nodeRaster.ts / nodeMathjax.ts   Node @napi-rs/canvas raster + MathJax offline prerenderer
@@ -242,6 +262,7 @@ src/
   components/
     PageView.tsx            Original-left / Document-right workspace, undo/redo, spotlight
     ReviewBar.tsx           Cross-page guided review queue bar
+    SetupGuide.tsx          First-run Ollama pull & GenAI Studio setup guide
     PageList.tsx            Page thumbnails, status badges, and queue controls
     BlockEditor.tsx         Click-to-edit block textarea, split/merge, shortcuts, live preview
     MarkupToolbar.tsx       LaTeX, Symbols palette, Note, Box, Columns, Underline, Color buttons
@@ -271,7 +292,7 @@ src/
       v2/                             Clean-Slate Redraw v2 modules
         latexExpr.ts, eqMenu.ts, mathSvg.ts, scene.ts, sketchCv.ts,
         evaluate.ts, describeScene.ts, render.ts, converseV2.ts
-tests/                                23 automated test suites (Node + TypeScript)
+tests/                                24 automated Node/TypeScript test suites + Python serve.test.py
 ```
 
 ---
@@ -279,11 +300,12 @@ tests/                                23 automated test suites (Node + TypeScrip
 ## Development & Testing
 
 ```bash
-npm test          # Runs all 23 Node test suites (--experimental-strip-types; requires Node 22.6+)
-npm run convert   # Runs the headless batch CLI (pass -- --help for flags)
-npm run trainset  # Training-set tools for fine-tuning a small model (pass -- help; see docs/TRAINSET.md)
-npm run typecheck # Type-checks the app (tsconfig.json) and the CLI, lib, and tests (tsconfig.node.json)
-npm run build     # Type-checks and builds production bundle into dist/
+npm test                     # Runs all 24 Node test suites (--experimental-strip-types; requires Node 22.6+)
+python3 tests/serve.test.py -v # Runs tests for the Python 3 server & proxy (serve.py)
+npm run convert              # Runs the headless batch CLI (pass -- --help for flags)
+npm run trainset             # Training-set tools for fine-tuning a small model (pass -- help; see docs/TRAINSET.md)
+npm run typecheck            # Type-checks the app (tsconfig.json) and the CLI, lib, and tests (tsconfig.node.json)
+npm run build                # Type-checks and builds production bundle into dist/
 ```
 
 ---

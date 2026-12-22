@@ -54,3 +54,36 @@ export async function saveTextFileDesktop(
   const ok = await invoke<boolean>('save_text_file', { filename, content });
   return ok ? 'saved' : 'cancelled';
 }
+
+export interface DesktopConfig {
+  hasGenaiKey: boolean;
+  genaiUrl: string;
+  ollamaHost: string;
+  configPath: string;
+}
+
+/** Reads non-secret desktop configuration from the Tauri backend, or `null` in browsers. */
+export async function getDesktopConfig(): Promise<DesktopConfig | null> {
+  const invoke = getInvoke();
+  if (!invoke) return null;
+  return invoke<DesktopConfig>('get_desktop_config');
+}
+
+/** Saves (or clears, if empty) the Purdue GenAI Studio API key in the desktop app config directory. */
+export async function setGenaiApiKeyDesktop(apiKey: string): Promise<boolean> {
+  const invoke = getInvoke();
+  if (!invoke) throw new Error('Desktop API key storage is only available in the desktop app.');
+  return invoke<boolean>('set_genai_api_key', { apiKey });
+}
+
+/** Opens an allowlisted external documentation/download URL in the system browser. */
+export async function openExternalUrl(url: string): Promise<void> {
+  const invoke = getInvoke();
+  if (invoke) {
+    await invoke<void>('open_external_url', { url });
+    return;
+  }
+  if (typeof window !== 'undefined') {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}

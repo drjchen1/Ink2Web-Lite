@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="Ink2Web Lite">
+<meta name="description" content="Ink2Web-Lite Handwriting Benchmark: accessible notes with math and figure descriptions">
+<title>Ink2Web-Lite Handwriting Benchmark</title>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Ink2Web-Lite Handwriting Benchmark","inLanguage":"en"}</script>
+<script>
+window.MathJax = {
+  loader: { load: ['[tex]/mathtools'] },
+  tex: { packages: { '[+]': ['mathtools'] }, inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] },
+  options: { menuOptions: { settings: { assistiveMml: true } } },
+  startup: {
+    pageReady: function () {
+      return MathJax.startup.defaultPageReady().then(function () {
+        // Equations on their own line can be reached with Tab and scrolled when wide.
+        document.querySelectorAll('mjx-container[display="true"]').forEach(function (el) {
+          el.setAttribute('tabindex', '0');
+          el.setAttribute('role', 'group');
+          el.setAttribute('aria-label', 'Mathematical equation');
+        });
+      });
+    }
+  }
+};
+// Printing shows every detailed description.
+addEventListener('beforeprint', function () {
+  document.querySelectorAll('details.fig-desc:not([open])').forEach(function (d) { d.setAttribute('open', ''); d.dataset.printOpened = '1'; });
+});
+addEventListener('afterprint', function () {
+  document.querySelectorAll('details[data-print-opened]').forEach(function (d) { d.removeAttribute('open'); delete d.dataset.printOpened; });
+});
+</script>
+<script defer id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+<style>
+:root{--bg:#f1f5f9;--card:#fff;--ink:#0f172a;--ink-2:#334155;--muted:#475569;--line:#e2e8f0;--line-2:#cbd5e1;--accent:#4338ca;--soft:#f8fafc}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:clamp(1rem,.95rem + .35vw,1.125rem)/1.75 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;padding:clamp(1rem,.75rem + 1.5vw,2.5rem) clamp(.5rem,.25rem + 1vw,1.5rem);-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.skip-link{position:absolute;left:-999px;top:0;background:var(--ink);color:#fff;padding:.5rem 1rem;z-index:10}
+.skip-link:focus{left:.5rem;top:.5rem}
+.doc-stream{max-width:52rem;margin:0 auto;display:flex;flex-direction:column;gap:2.5rem}
+.doc-page{background:var(--card);border:1px solid var(--line);border-radius:clamp(.75rem,.5rem + 1vw,1.25rem);padding:clamp(1.25rem,1rem + 2.5vw,3.25rem);box-shadow:0 4px 20px -2px rgba(0,0,0,.05),0 2px 6px -1px rgba(0,0,0,.03);display:flow-root}
+.page-bar{border-bottom:1px solid var(--line);padding-bottom:.75rem;margin-bottom:2rem}
+.page-badge{display:inline-block;font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--bg);padding:.25rem .65rem;border-radius:9999px;border:1px solid var(--line)}
+.doc-header{border-bottom:2px solid var(--line);padding-bottom:1.5rem;margin-bottom:2rem}
+.source-link{margin:.75rem 0 0;font-size:.95rem;font-weight:600}
+.source-link a{text-underline-offset:3px}
+h1,h2,h3,h4,h5,h6{color:#020617;font-weight:800;line-height:1.3;letter-spacing:-.02em;margin:2rem 0 1rem}
+h1{font-size:2.25rem;margin:0}
+h2{font-size:1.625rem;border-bottom:1px solid var(--line);padding-bottom:.5rem;margin-top:2.5rem}
+h3{font-size:1.25rem}
+p,ul,ol,blockquote,.table-wrap{margin:1.25rem 0}
+li{margin-bottom:.5rem}
+.math-display{margin:1.75rem 0;overflow-x:auto;overflow-y:hidden}
+mjx-container[display="true"]{max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.5rem;border-radius:.5rem}
+mjx-container[display="true"]:focus-visible{background:var(--bg)}
+blockquote{border-left:4px solid var(--accent);background:var(--soft);padding:1rem 1.5rem;border-radius:0 .75rem .75rem 0;color:var(--ink)}
+hr{border:0;border-top:1px solid var(--line);margin:2rem 0}
+.table-wrap{overflow-x:auto;border:1px solid var(--line-2);border-radius:.75rem}
+table{width:100%;border-collapse:collapse}
+caption{font-weight:700;font-size:.9rem;color:var(--ink-2);text-align:left;padding:.75rem 1rem;background:var(--bg);border-bottom:1px solid var(--line-2)}
+th,td{padding:.6rem .9rem;border-bottom:1px solid var(--line);text-align:left}
+th{background:var(--soft)}
+
+figure.fig{width:var(--w,100%);max-width:100%;margin:0 auto 1rem}
+figure.fig img{display:block;width:100%;height:auto;border:1px solid #d0d0d0;border-radius:4px}
+figure.fig figcaption{color:#555;font-size:.95rem;margin-top:.4rem}
+figure.fig.align-left{margin-left:0;margin-right:auto}
+figure.fig.align-right{margin-left:auto;margin-right:0}
+figure.fig.wrap.align-left{float:left;margin:.25rem 1.5rem 1rem 0}
+figure.fig.wrap.align-right{float:right;margin:.25rem 0 1rem 1.5rem}
+figure.fig:not(.wrap),figure.fig.wrap,h1,h2,h3,h4,h5,h6,hr,.page-break,.fig-clear{clear:both}
+figure.fig.wrap~.math-display,figure.fig.wrap~.table-wrap{min-width:min(14rem,100%)}
+@media (max-width:40rem){figure.fig,figure.fig.wrap.align-left,figure.fig.wrap.align-right{float:none;width:min(100%,max(calc(var(--w,100%) * 2),50%));margin:0 auto 1rem}}
+.ink{font-style:italic}
+.ink-red{color:#B3261E}
+.ink-green{color:#1B6E2E}
+.ink-orange{color:#A84300}
+.ink-purple{color:#6B2FA3}
+.ink-blue{color:#1A4FB8}
+figure.fig svg.redraw{display:block;width:100%;height:auto;border:1px solid #d0d0d0;border-radius:4px;background:#fff}
+figure.fig details.fig-orig{margin-top:.4rem}
+figure.fig details.fig-orig summary{cursor:pointer;color:#555;font-size:.95rem}
+figure.fig details.fig-orig img{margin-top:.4rem}
+.fig-row{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:4%;clear:both;margin:0 0 1rem}
+.fig-row.align-center{justify-content:center}
+.fig-row.align-right{justify-content:flex-end}
+.fig-row figure.fig{flex:0 0 auto;margin:0 0 .5rem}
+strong.ul{font-weight:600;text-decoration:underline;text-decoration-thickness:.12em;text-underline-offset:.2em}
+figure.fig details.fig-desc{margin-top:.4rem;text-align:left}
+figure.fig details.fig-desc summary{cursor:pointer;font-weight:600;font-size:.9rem}
+figure.fig .fig-desc-body{font-size:.95rem;line-height:1.55;margin-top:.35rem}
+figure.fig .fig-desc-body p{margin:0 0 .5rem}
+.notebox{border-left:4px solid #4f46e5;background:#f8fafc;padding:1rem 1.25rem;margin:1.25rem 0;border-radius:0 .5rem .5rem 0;border-top:1px solid #d0d0d0;border-right:1px solid #d0d0d0;border-bottom:1px solid #d0d0d0}
+.notebox .math-display{margin:0}
+.side-by-side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.5rem;align-items:start;margin:1.5rem 0;clear:both}
+.side-by-side figure.fig{width:100%;margin:0}
+.side-by-side .col>:first-child,.side-by-side .side-text>:first-child{margin-top:0}
+@media (max-width:48rem){.side-by-side{grid-template-columns:minmax(0,1fr)}}
+
+.notebox{border-left:4px solid #4f46e5;background:var(--soft);padding:1.25rem 1.75rem;margin:2rem 0;border-radius:0 .75rem .75rem 0;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.notebox .math-display{margin:0}
+.side-by-side{margin:1.75rem 0}
+figure.fig{border:1px solid var(--line);border-radius:1rem;overflow:hidden;background:#fff;margin:2rem auto}
+figure.fig img,figure.fig svg.redraw{border:0;border-radius:0}
+figure.fig figcaption{margin:0;padding:.875rem 1.25rem;background:var(--soft);border-top:1px solid var(--line);color:var(--ink-2);font-size:.9rem}
+figure.fig .fig-title{font-weight:700;color:var(--ink)}
+figure.fig .fig-label{color:var(--muted);font-weight:600;margin-right:.25rem}
+figure.fig details.fig-desc summary{color:var(--accent);font-size:.85rem;list-style:none;display:inline-flex;align-items:center;gap:.35rem}
+figure.fig details.fig-desc summary::-webkit-details-marker{display:none}
+figure.fig details.fig-desc summary::before{content:"▸";display:inline-block;transition:transform .2s ease}
+figure.fig details.fig-desc[open] summary::before{transform:rotate(90deg)}
+figure.fig .fig-desc-body{background:#fff;border:1px solid var(--line);border-radius:.5rem;padding:.75rem 1rem;color:var(--ink)}
+figure.fig.wrap.align-left{margin:.25rem 1.5rem 1rem 0}
+figure.fig.wrap.align-right{margin:.25rem 0 1rem 1.5rem}
+.fig-row figure.fig{margin:0 0 .5rem}
+@media (max-width:40rem){.doc-stream{gap:1.5rem}.page-bar{margin-bottom:1.25rem}.doc-header{margin-bottom:1.5rem;padding-bottom:1rem}}
+@media print{
+@page{size:letter portrait;margin:1.5cm 1.5cm 2cm}
+html,body{background:#fff!important;padding:0!important;font-size:10.5pt;line-height:1.5}
+.skip-link,.no-print{display:none!important}
+.doc-stream{display:block;max-width:none}
+.doc-page{border:0;box-shadow:none;border-radius:0;padding:0;break-after:page}
+.doc-page:last-child{break-after:auto}
+.page-badge{border:0;background:none;padding:0}
+h1,h2,h3,h4{break-after:avoid}
+h1{font-size:18pt}h2{font-size:13.5pt}h3{font-size:11.5pt}
+figure.fig,table,blockquote,.notebox,.math-display{break-inside:avoid}
+figure.fig figcaption{background:#fff}
+details.fig-desc summary{display:none}
+}
+
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}@media print { .no-print { display: none; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<main id="main" class="doc-stream">
+<section class="doc-page" id="page-1" aria-label="Page 1 of 4">
+<div class="page-bar" aria-hidden="true"><span class="page-badge">Page 1 of 4</span></div>
+<header class="doc-header"><h1>Ink2Web-Lite Handwriting Benchmark</h1>
+<p style="color:#4f4f4f;margin:.25rem 0 1rem" class="no-print">Copy each card onto one sheet of paper or tablet page (use red/blue pen where colored, curly braces for under/overbraces, and arrows as shown). Use <strong>Print / Save as PDF</strong> (⌘P / Ctrl+P) to print one page per sheet.</p></header>
+<article class="math-content">
+<h2>Laplace Transform of 1</h2>
+<p>By definition, the <strong class="ul">improper</strong> integral is:</p>
+<div class="math-display">\[\mathcal{L}\{1\} = \int_0^\infty 1 \cdot e^{-st}\,dt \quad \leftarrow\ \text{variable is } t \text{ so } s \text{ is a ``constant''}\]</div>
+<div class="math-display">\[\begin{aligned}
+&amp;= \lim_{a \to \infty} \int_0^a e^{-st}\,dt = \lim_{a \to \infty} -\frac{1}{s} e^{-st}\Big|_0^a \\
+&amp;= \underbrace{\lim_{a \to \infty} -\frac{1}{s} e^{-sa}}_{\substack{\text{for the integral to converge,}\\ \text{this limit MUST exist}}} + \frac{1}{s} \\
+&amp;= \underbrace{\lim_{a \to \infty} -\frac{1}{s} e^{-sa}}_{\mathclap{\to 0 \text{ if } s &gt; 0}} + \frac{1}{s}
+\end{aligned}\]</div>
+<div class="notebox" role="region" aria-label="Highlighted formula"><div class="math-display">\[\mathcal{L}\{1\} = \frac{1}{s},\quad s &gt; 0\]</div></div>
+<p><span class="ink ink-red">diverges if \(s \le 0\)</span></p>
+<figure id="fig-1-1" class="fig align-center" style="--w:72%"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA1MjAgMjYwJyB3aWR0aD0nNTIwJyBoZWlnaHQ9JzI2MCcgc3R5bGU9J2JhY2tncm91bmQ6I2ZmZjtmb250LWZhbWlseTpzeXN0ZW0tdWksc2Fucy1zZXJpZic+CiAgPHBvbHlnb24gcG9pbnRzPSc2MC4wLDIxNS4wIDYwLjAsNTAuMCA2NC42LDU4LjAgNjkuMSw2NS43IDczLjcsNzMuMCA3OC4yLDc5LjkgODIuOCw4Ni41IDg3LjMsOTIuOCA5MS45LDk4LjcgOTYuNCwxMDQuNCAxMDEuMCwxMDkuOCAxMDUuNiwxMTQuOSAxMTAuMSwxMTkuOCAxMTQuNywxMjQuNCAxMTkuMiwxMjguOSAxMjMuOCwxMzMuMSAxMjguMywxMzcuMSAxMzIuOSwxNDAuOSAxMzcuNCwxNDQuNSAxNDIuMCwxNDcuOSAxNDYuNiwxNTEuMiAxNTEuMSwxNTQuMyAxNTUuNywxNTcuMyAxNjAuMiwxNjAuMSAxNjQuOCwxNjIuOCAxNjkuMywxNjUuMyAxNzMuOSwxNjcuNyAxNzguNCwxNzAuMCAxODMuMCwxNzIuMiAxODcuNiwxNzQuMyAxOTIuMSwxNzYuMyAxOTYuNywxNzguMiAyMDEuMiwxODAuMCAyMDUuOCwxODEuNyAyMTAuMywxODMuMyAyMTQuOSwxODQuOSAyMTkuNCwxODYuMyAyMjQuMCwxODcuNyAyMjguNiwxODkuMSAyMzMuMSwxOTAuMyAyMzcuNywxOTEuNSAyNDIuMiwxOTIuNyAyNDYuOCwxOTMuOCAyNTEuMywxOTQuOCAyNTUuOSwxOTUuOCAyNjAuNCwxOTYuNyAyNjAuNCwyMTUuMCcgZmlsbD0nI2RiZWFmZScgLz4KICA8bGluZSB4MT0nNDUnIHkxPScyMTUnIHgyPSc0ODUnIHkyPScyMTUnIHN0cm9rZT0nIzFjMWMxYycgc3Ryb2tlLXdpZHRoPScyJyAvPgogIDxsaW5lIHgxPSc2MCcgeTE9JzIzMCcgeDI9JzYwJyB5Mj0nMzUnIHN0cm9rZT0nIzFjMWMxYycgc3Ryb2tlLXdpZHRoPScyJyAvPgogIDxsaW5lIHgxPScyNjAuNCcgeTE9JzIxNScgeDI9JzI2MC40JyB5Mj0nMTk2LjcnIHN0cm9rZT0nIzBiNGY4YScgc3Ryb2tlLXdpZHRoPScyJyBzdHJva2UtZGFzaGFycmF5PSc1IDQnIC8+CiAgPHBvbHlsaW5lIHBvaW50cz0nNjAuMCw1MC4wIDY0LjYsNTguMCA2OS4xLDY1LjcgNzMuNyw3My4wIDc4LjIsNzkuOSA4Mi44LDg2LjUgODcuMyw5Mi44IDkxLjksOTguNyA5Ni40LDEwNC40IDEwMS4wLDEwOS44IDEwNS42LDExNC45IDExMC4xLDExOS44IDExNC43LDEyNC40IDExOS4yLDEyOC45IDEyMy44LDEzMy4xIDEyOC4zLDEzNy4xIDEzMi45LDE0MC45IDEzNy40LDE0NC41IDE0Mi4wLDE0Ny45IDE0Ni42LDE1MS4yIDE1MS4xLDE1NC4zIDE1NS43LDE1Ny4zIDE2MC4yLDE2MC4xIDE2NC44LDE2Mi44IDE2OS4zLDE2NS4zIDE3My45LDE2Ny43IDE3OC40LDE3MC4wIDE4My4wLDE3Mi4yIDE4Ny42LDE3NC4zIDE5Mi4xLDE3Ni4zIDE5Ni43LDE3OC4yIDIwMS4yLDE4MC4wIDIwNS44LDE4MS43IDIxMC4zLDE4My4zIDIxNC45LDE4NC45IDIxOS40LDE4Ni4zIDIyNC4wLDE4Ny43IDIyOC42LDE4OS4xIDIzMy4xLDE5MC4zIDIzNy43LDE5MS41IDI0Mi4yLDE5Mi43IDI0Ni44LDE5My44IDI1MS4zLDE5NC44IDI1NS45LDE5NS44IDI2MC40LDE5Ni43IDI2NS4wLDE5Ny42IDI2OS42LDE5OC41IDI3NC4xLDE5OS4zIDI3OC43LDIwMC4wIDI4My4yLDIwMC44IDI4Ny44LDIwMS41IDI5Mi4zLDIwMi4xIDI5Ni45LDIwMi43IDMwMS40LDIwMy4zIDMwNi4wLDIwMy45IDMxMC42LDIwNC41IDMxNS4xLDIwNS4wIDMxOS43LDIwNS41IDMyNC4yLDIwNS45IDMyOC44LDIwNi40IDMzMy4zLDIwNi44IDMzNy45LDIwNy4yIDM0Mi40LDIwNy42IDM0Ny4wLDIwNy45IDM1MS42LDIwOC4zIDM1Ni4xLDIwOC42IDM2MC43LDIwOC45IDM2NS4yLDIwOS4yIDM2OS44LDIwOS41IDM3NC4zLDIwOS44IDM3OC45LDIxMC4wIDM4My40LDIxMC4zIDM4OC4wLDIxMC41IDM5Mi42LDIxMC43IDM5Ny4xLDIxMC45IDQwMS43LDIxMS4xIDQwNi4yLDIxMS4zIDQxMC44LDIxMS41IDQxNS4zLDIxMS43IDQxOS45LDIxMS44IDQyNC40LDIxMi4wIDQyOS4wLDIxMi4xIDQzMy42LDIxMi4zIDQzOC4xLDIxMi40IDQ0Mi43LDIxMi41IDQ0Ny4yLDIxMi42IDQ1MS44LDIxMi44IDQ1Ni4zLDIxMi45IDQ2MC45LDIxMy4wIDQ2NS40LDIxMy4xIDQ3MC4wLDIxMy4yJyBmaWxsPSdub25lJyBzdHJva2U9JyMwYjRmOGEnIHN0cm9rZS13aWR0aD0nMycgc3Ryb2tlLWxpbmVjYXA9J3JvdW5kJyAvPgogIDxjaXJjbGUgY3g9JzYwLjAnIGN5PSc1MC4wJyByPSc0LjUnIGZpbGw9JyMwYjRmOGEnIC8+CiAgPHRleHQgeD0nNDQnIHk9JzU1JyBmb250LXNpemU9JzE1JyB0ZXh0LWFuY2hvcj0nZW5kJyBmaWxsPScjMWMxYzFjJz4xPC90ZXh0PgogIDx0ZXh0IHg9JzQ0JyB5PScyMzMnIGZvbnQtc2l6ZT0nMTQnIHRleHQtYW5jaG9yPSdlbmQnIGZpbGw9JyM0ZjRmNGYnPjA8L3RleHQ+CiAgPHRleHQgeD0nMjYwLjQnIHk9JzIzNScgZm9udC1zaXplPScxNicgdGV4dC1hbmNob3I9J21pZGRsZScgZm9udC1zdHlsZT0naXRhbGljJyBmaWxsPScjMWMxYzFjJz5hPC90ZXh0PgogIDx0ZXh0IHg9JzQ5MCcgeT0nMjIwJyBmb250LXNpemU9JzE2JyBmb250LXN0eWxlPSdpdGFsaWMnIGZpbGw9JyMxYzFjMWMnPnQ8L3RleHQ+CiAgPHRleHQgeD0nNTInIHk9JzI3JyBmb250LXNpemU9JzE2JyBmb250LXN0eWxlPSdpdGFsaWMnIHRleHQtYW5jaG9yPSdtaWRkbGUnIGZpbGw9JyMxYzFjMWMnPnk8L3RleHQ+CiAgPHRleHQgeD0nMTk2LjcnIHk9JzE0MC44JyBmb250LXNpemU9JzE1JyBmaWxsPScjMGI0ZjhhJyBmb250LXN0eWxlPSdpdGFsaWMnPnkgPSBl4oG74bWXPC90ZXh0Pgo8L3N2Zz4=" alt="Graph of the decaying exponential curve y = e^(-t) for t &gt;= 0 starting at (0, 1) with the region under the curve from 0 to a shaded."><figcaption><div class="fig-title" aria-hidden="true"><span class="fig-label">Figure:</span> Graph of the decaying exponential curve y = e^(-t) for t &gt;= 0 starting at (0, 1) with the region under the curve from 0 to a shaded.</div></figcaption></figure>
+<p>Area from \(0\) to \(a\) approaches \(1\) as \(a\) goes to \(\infty\).</p>
+</article>
+</section>
+<section class="doc-page" id="page-2" aria-label="Page 2 of 4">
+<div class="page-bar" aria-hidden="true"><span class="page-badge">Page 2 of 4</span></div>
+<article class="math-content">
+<h3>Diagonalizing a \(2 \times 2\) Matrix</h3>
+<div class="math-display">\[A = \begin{bmatrix} 4 &amp; -1 \\ 2 &amp; 1 \end{bmatrix}\]</div>
+<div class="math-display">\[\det(A - \lambda I) = \overbrace{\lambda^2 - 5\lambda + 6}^{\mathclap{\text{characteristic polynomial}}} = (\lambda - 2)(\lambda - 3) = 0\]</div>
+<div class="math-display">\[A\vec{v} = \lambda\vec{v}\]</div>
+<p><strong>where:</strong></p>
+<ul>
+<li>\(\lambda\): eigenvalue
+</li>
+<li>\(\vec{v}\): eigenvector (\(\vec{v} \ne \vec{0}\))
+</li>
+</ul>
+<div class="table-wrap" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th scope="col">Eigenvalue</th><th scope="col">Eigenvector</th></tr></thead><tbody><tr><td>\(\lambda_1 = 2\)</td><td>\(\begin{bmatrix} 1 \\ 2 \end{bmatrix}\)</td></tr><tr><td>\(\lambda_2 = 3\)</td><td>\(\begin{bmatrix} 1 \\ 1 \end{bmatrix}\)</td></tr></tbody></table></div>
+<div class="math-display">\[A = \underbrace{P}_{\mathclap{\text{columns are eigenvectors}}} \underbrace{D}_{\mathclap{\text{diagonal matrix of } \lambda_i}} P^{-1}\]</div>
+<div class="math-display">\[\vdots\]</div>
+<div class="notebox" role="region" aria-label="Highlighted formula"><div class="math-display">\[A^n = P D^n P^{-1}\]</div></div>
+</article>
+</section>
+<section class="doc-page" id="page-3" aria-label="Page 3 of 4">
+<div class="page-bar" aria-hidden="true"><span class="page-badge">Page 3 of 4</span></div>
+<article class="math-content">
+<h3>Forced Damped Vibration</h3>
+<div class="math-display">\[mu'' + cu' + ku = F_0 \cos(\omega t)\]</div>
+<p><strong>where:</strong></p>
+<ul>
+<li>\(m\): mass
+</li>
+<li>\(c\): damping
+</li>
+<li>\(k\): spring constant
+</li>
+<li>\(\omega\): driving frequency
+</li>
+</ul>
+<div class="math-display">\[\text{Damping} = \begin{cases} c^2 - 4mk &gt; 0, &amp; \text{overdamped} \\ c^2 - 4mk = 0, &amp; \text{critically damped} \\ c^2 - 4mk &lt; 0, &amp; \text{underdamped} \end{cases}\]</div>
+<div class="math-display">\[u(t) = \underbrace{C_1 e^{-t}\cos(2t) + C_2 e^{-t}\sin(2t)}_{\substack{\text{transient (decays as } t \to \infty\\ \text{)}}} + \overbrace{A\cos(\omega t - \delta)}^{\mathclap{\text{steady-state response}}}\]</div>
+<p>As \(t \to \infty\), the <strong class="ul">transient term vanishes</strong> and <span class="ink ink-blue">only the steady-state oscillation remains</span>.</p>
+<figure id="fig-3-1" class="fig align-center" style="--w:72%"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA1NDAgMjgwJyB3aWR0aD0nNTQwJyBoZWlnaHQ9JzI4MCcgc3R5bGU9J2JhY2tncm91bmQ6I2ZmZjtmb250LWZhbWlseTpzeXN0ZW0tdWksc2Fucy1zZXJpZic+CiAgPGxpbmUgeDE9JzQ1JyB5MT0nMTQ1JyB4Mj0nNTA1JyB5Mj0nMTQ1JyBzdHJva2U9JyMxYzFjMWMnIHN0cm9rZS13aWR0aD0nMicgLz4KICA8bGluZSB4MT0nNjAnIHkxPScyNjAnIHgyPSc2MCcgeTI9JzI1JyBzdHJva2U9JyMxYzFjMWMnIHN0cm9rZS13aWR0aD0nMicgLz4KICA8cG9seWxpbmUgcG9pbnRzPSc2MC4wLDUwLjAgNjIuNyw1MS45IDY1LjQsNTMuNyA2OC4xLDU1LjUgNzAuOCw1Ny4zIDczLjQsNTkuMCA3Ni4xLDYwLjcgNzguOCw2Mi40IDgxLjUsNjQuMCA4NC4yLDY1LjYgODYuOSw2Ny4yIDg5LjYsNjguOCA5Mi4zLDcwLjMgOTQuOSw3MS44IDk3LjYsNzMuMiAxMDAuMyw3NC42IDEwMy4wLDc2LjAgMTA1LjcsNzcuNCAxMDguNCw3OC43IDExMS4xLDgwLjAgMTEzLjgsODEuMyAxMTYuNCw4Mi42IDExOS4xLDgzLjggMTIxLjgsODUuMCAxMjQuNSw4Ni4yIDEyNy4yLDg3LjQgMTI5LjksODguNSAxMzIuNiw4OS42IDEzNS4zLDkwLjcgMTM3LjksOTEuOCAxNDAuNiw5Mi45IDE0My4zLDkzLjkgMTQ2LjAsOTQuOSAxNDguNyw5NS45IDE1MS40LDk2LjkgMTU0LjEsOTcuOCAxNTYuOCw5OC44IDE1OS40LDk5LjcgMTYyLjEsMTAwLjYgMTY0LjgsMTAxLjUgMTY3LjUsMTAyLjMgMTcwLjIsMTAzLjIgMTcyLjksMTA0LjAgMTc1LjYsMTA0LjggMTc4LjMsMTA1LjYgMTgwLjksMTA2LjQgMTgzLjYsMTA3LjEgMTg2LjMsMTA3LjkgMTg5LjAsMTA4LjYgMTkxLjcsMTA5LjMgMTk0LjQsMTEwLjEgMTk3LjEsMTEwLjcgMTk5LjgsMTExLjQgMjAyLjQsMTEyLjEgMjA1LjEsMTEyLjcgMjA3LjgsMTEzLjQgMjEwLjUsMTE0LjAgMjEzLjIsMTE0LjYgMjE1LjksMTE1LjIgMjE4LjYsMTE1LjggMjIxLjMsMTE2LjQgMjIzLjksMTE3LjAgMjI2LjYsMTE3LjUgMjI5LjMsMTE4LjEgMjMyLjAsMTE4LjYgMjM0LjcsMTE5LjEgMjM3LjQsMTE5LjYgMjQwLjEsMTIwLjEgMjQyLjgsMTIwLjYgMjQ1LjQsMTIxLjEgMjQ4LjEsMTIxLjYgMjUwLjgsMTIyLjAgMjUzLjUsMTIyLjUgMjU2LjIsMTIyLjkgMjU4LjksMTIzLjQgMjYxLjYsMTIzLjggMjY0LjMsMTI0LjIgMjY2LjksMTI0LjYgMjY5LjYsMTI1LjAgMjcyLjMsMTI1LjQgMjc1LjAsMTI1LjggMjc3LjcsMTI2LjIgMjgwLjQsMTI2LjYgMjgzLjEsMTI2LjkgMjg1LjgsMTI3LjMgMjg4LjQsMTI3LjYgMjkxLjEsMTI4LjAgMjkzLjgsMTI4LjMgMjk2LjUsMTI4LjcgMjk5LjIsMTI5LjAgMzAxLjksMTI5LjMgMzA0LjYsMTI5LjYgMzA3LjMsMTI5LjkgMzA5LjksMTMwLjIgMzEyLjYsMTMwLjUgMzE1LjMsMTMwLjggMzE4LjAsMTMxLjEgMzIwLjcsMTMxLjMgMzIzLjQsMTMxLjYgMzI2LjEsMTMxLjkgMzI4LjgsMTMyLjEgMzMxLjQsMTMyLjQgMzM0LjEsMTMyLjYgMzM2LjgsMTMyLjkgMzM5LjUsMTMzLjEgMzQyLjIsMTMzLjQgMzQ0LjksMTMzLjYgMzQ3LjYsMTMzLjggMzUwLjMsMTM0LjAgMzUyLjksMTM0LjMgMzU1LjYsMTM0LjUgMzU4LjMsMTM0LjcgMzYxLjAsMTM0LjkgMzYzLjcsMTM1LjEgMzY2LjQsMTM1LjMgMzY5LjEsMTM1LjUgMzcxLjgsMTM1LjcgMzc0LjQsMTM1LjggMzc3LjEsMTM2LjAgMzc5LjgsMTM2LjIgMzgyLjUsMTM2LjQgMzg1LjIsMTM2LjYgMzg3LjksMTM2LjcgMzkwLjYsMTM2LjkgMzkzLjMsMTM3LjAgMzk1LjksMTM3LjIgMzk4LjYsMTM3LjQgNDAxLjMsMTM3LjUgNDA0LjAsMTM3LjcgNDA2LjcsMTM3LjggNDA5LjQsMTM3LjkgNDEyLjEsMTM4LjEgNDE0LjgsMTM4LjIgNDE3LjQsMTM4LjQgNDIwLjEsMTM4LjUgNDIyLjgsMTM4LjYgNDI1LjUsMTM4LjcgNDI4LjIsMTM4LjkgNDMwLjksMTM5LjAgNDMzLjYsMTM5LjEgNDM2LjMsMTM5LjIgNDM4LjksMTM5LjMgNDQxLjYsMTM5LjQgNDQ0LjMsMTM5LjYgNDQ3LjAsMTM5LjcgNDQ5LjcsMTM5LjggNDUyLjQsMTM5LjkgNDU1LjEsMTQwLjAgNDU3LjgsMTQwLjEgNDYwLjQsMTQwLjIgNDYzLjEsMTQwLjMgNDY1LjgsMTQwLjQgNDY4LjUsMTQwLjUgNDcxLjIsMTQwLjUgNDczLjksMTQwLjYgNDc2LjYsMTQwLjcgNDc5LjMsMTQwLjggNDgxLjksMTQwLjkgNDg0LjYsMTQxLjAgNDg3LjMsMTQxLjAgNDkwLjAsMTQxLjEnIGZpbGw9J25vbmUnIHN0cm9rZT0nI2E0MTYxYScgc3Ryb2tlLXdpZHRoPScxLjgnIHN0cm9rZS1kYXNoYXJyYXk9JzYgNScgLz4KICA8cG9seWxpbmUgcG9pbnRzPSc2MC4wLDI0MC4wIDYyLjcsMjM4LjEgNjUuNCwyMzYuMyA2OC4xLDIzNC41IDcwLjgsMjMyLjcgNzMuNCwyMzEuMCA3Ni4xLDIyOS4zIDc4LjgsMjI3LjYgODEuNSwyMjYuMCA4NC4yLDIyNC40IDg2LjksMjIyLjggODkuNiwyMjEuMiA5Mi4zLDIxOS43IDk0LjksMjE4LjIgOTcuNiwyMTYuOCAxMDAuMywyMTUuNCAxMDMuMCwyMTQuMCAxMDUuNywyMTIuNiAxMDguNCwyMTEuMyAxMTEuMSwyMTAuMCAxMTMuOCwyMDguNyAxMTYuNCwyMDcuNCAxMTkuMSwyMDYuMiAxMjEuOCwyMDUuMCAxMjQuNSwyMDMuOCAxMjcuMiwyMDIuNiAxMjkuOSwyMDEuNSAxMzIuNiwyMDAuNCAxMzUuMywxOTkuMyAxMzcuOSwxOTguMiAxNDAuNiwxOTcuMSAxNDMuMywxOTYuMSAxNDYuMCwxOTUuMSAxNDguNywxOTQuMSAxNTEuNCwxOTMuMSAxNTQuMSwxOTIuMiAxNTYuOCwxOTEuMiAxNTkuNCwxOTAuMyAxNjIuMSwxODkuNCAxNjQuOCwxODguNSAxNjcuNSwxODcuNyAxNzAuMiwxODYuOCAxNzIuOSwxODYuMCAxNzUuNiwxODUuMiAxNzguMywxODQuNCAxODAuOSwxODMuNiAxODMuNiwxODIuOSAxODYuMywxODIuMSAxODkuMCwxODEuNCAxOTEuNywxODAuNyAxOTQuNCwxNzkuOSAxOTcuMSwxNzkuMyAxOTkuOCwxNzguNiAyMDIuNCwxNzcuOSAyMDUuMSwxNzcuMyAyMDcuOCwxNzYuNiAyMTAuNSwxNzYuMCAyMTMuMiwxNzUuNCAyMTUuOSwxNzQuOCAyMTguNiwxNzQuMiAyMjEuMywxNzMuNiAyMjMuOSwxNzMuMCAyMjYuNiwxNzIuNSAyMjkuMywxNzEuOSAyMzIuMCwxNzEuNCAyMzQuNywxNzAuOSAyMzcuNCwxNzAuNCAyNDAuMSwxNjkuOSAyNDIuOCwxNjkuNCAyNDUuNCwxNjguOSAyNDguMSwxNjguNCAyNTAuOCwxNjguMCAyNTMuNSwxNjcuNSAyNTYuMiwxNjcuMSAyNTguOSwxNjYuNiAyNjEuNiwxNjYuMiAyNjQuMywxNjUuOCAyNjYuOSwxNjUuNCAyNjkuNiwxNjUuMCAyNzIuMywxNjQuNiAyNzUuMCwxNjQuMiAyNzcuNywxNjMuOCAyODAuNCwxNjMuNCAyODMuMSwxNjMuMSAyODUuOCwxNjIuNyAyODguNCwxNjIuNCAyOTEuMSwxNjIuMCAyOTMuOCwxNjEuNyAyOTYuNSwxNjEuMyAyOTkuMiwxNjEuMCAzMDEuOSwxNjAuNyAzMDQuNiwxNjAuNCAzMDcuMywxNjAuMSAzMDkuOSwxNTkuOCAzMTIuNiwxNTkuNSAzMTUuMywxNTkuMiAzMTguMCwxNTguOSAzMjAuNywxNTguNyAzMjMuNCwxNTguNCAzMjYuMSwxNTguMSAzMjguOCwxNTcuOSAzMzEuNCwxNTcuNiAzMzQuMSwxNTcuNCAzMzYuOCwxNTcuMSAzMzkuNSwxNTYuOSAzNDIuMiwxNTYuNiAzNDQuOSwxNTYuNCAzNDcuNiwxNTYuMiAzNTAuMywxNTYuMCAzNTIuOSwxNTUuNyAzNTUuNiwxNTUuNSAzNTguMywxNTUuMyAzNjEuMCwxNTUuMSAzNjMuNywxNTQuOSAzNjYuNCwxNTQuNyAzNjkuMSwxNTQuNSAzNzEuOCwxNTQuMyAzNzQuNCwxNTQuMiAzNzcuMSwxNTQuMCAzNzkuOCwxNTMuOCAzODIuNSwxNTMuNiAzODUuMiwxNTMuNCAzODcuOSwxNTMuMyAzOTAuNiwxNTMuMSAzOTMuMywxNTMuMCAzOTUuOSwxNTIuOCAzOTguNiwxNTIuNiA0MDEuMywxNTIuNSA0MDQuMCwxNTIuMyA0MDYuNywxNTIuMiA0MDkuNCwxNTIuMSA0MTIuMSwxNTEuOSA0MTQuOCwxNTEuOCA0MTcuNCwxNTEuNiA0MjAuMSwxNTEuNSA0MjIuOCwxNTEuNCA0MjUuNSwxNTEuMyA0MjguMiwxNTEuMSA0MzAuOSwxNTEuMCA0MzMuNiwxNTAuOSA0MzYuMywxNTAuOCA0MzguOSwxNTAuNyA0NDEuNiwxNTAuNiA0NDQuMywxNTAuNCA0NDcuMCwxNTAuMyA0NDkuNywxNTAuMiA0NTIuNCwxNTAuMSA0NTUuMSwxNTAuMCA0NTcuOCwxNDkuOSA0NjAuNCwxNDkuOCA0NjMuMSwxNDkuNyA0NjUuOCwxNDkuNiA0NjguNSwxNDkuNSA0NzEuMiwxNDkuNSA0NzMuOSwxNDkuNCA0NzYuNiwxNDkuMyA0NzkuMywxNDkuMiA0ODEuOSwxNDkuMSA0ODQuNiwxNDkuMCA0ODcuMywxNDkuMCA0OTAuMCwxNDguOScgZmlsbD0nbm9uZScgc3Ryb2tlPScjYTQxNjFhJyBzdHJva2Utd2lkdGg9JzEuOCcgc3Ryb2tlLWRhc2hhcnJheT0nNiA1JyAvPgogIDxwb2x5bGluZSBwb2ludHM9JzYwLjAsNTAuMCA2Mi43LDUyLjkgNjUuNCw1Ny44IDY4LjEsNjQuNCA3MC44LDcyLjYgNzMuNCw4Mi4xIDc2LjEsOTIuNiA3OC44LDEwMy45IDgxLjUsMTE1LjcgODQuMiwxMjcuNiA4Ni45LDEzOS41IDg5LjYsMTUxLjAgOTIuMywxNjIuMCA5NC45LDE3Mi4xIDk3LjYsMTgxLjIgMTAwLjMsMTg5LjIgMTAzLjAsMTk1LjkgMTA1LjcsMjAxLjEgMTA4LjQsMjA0LjkgMTExLjEsMjA3LjIgMTEzLjgsMjA4LjAgMTE2LjQsMjA3LjQgMTE5LjEsMjA1LjQgMTIxLjgsMjAyLjEgMTI0LjUsMTk3LjcgMTI3LjIsMTkyLjMgMTI5LjksMTg2LjAgMTMyLjYsMTc5LjAgMTM1LjMsMTcxLjYgMTM3LjksMTYzLjkgMTQwLjYsMTU2LjAgMTQzLjMsMTQ4LjIgMTQ2LjAsMTQwLjYgMTQ4LjcsMTMzLjQgMTUxLjQsMTI2LjggMTU0LjEsMTIwLjggMTU2LjgsMTE1LjcgMTU5LjQsMTExLjMgMTYyLjEsMTA3LjkgMTY0LjgsMTA1LjUgMTY3LjUsMTA0LjAgMTcwLjIsMTAzLjUgMTcyLjksMTA0LjAgMTc1LjYsMTA1LjQgMTc4LjMsMTA3LjYgMTgwLjksMTEwLjUgMTgzLjYsMTE0LjEgMTg2LjMsMTE4LjMgMTg5LjAsMTIyLjkgMTkxLjcsMTI3LjggMTk0LjQsMTMyLjkgMTk3LjEsMTM4LjEgMTk5LjgsMTQzLjIgMjAyLjQsMTQ4LjIgMjA1LjEsMTUyLjkgMjA3LjgsMTU3LjIgMjEwLjUsMTYxLjEgMjEzLjIsMTY0LjUgMjE1LjksMTY3LjMgMjE4LjYsMTY5LjUgMjIxLjMsMTcxLjEgMjIzLjksMTcyLjAgMjI2LjYsMTcyLjMgMjI5LjMsMTcxLjkgMjMyLjAsMTcxLjAgMjM0LjcsMTY5LjUgMjM3LjQsMTY3LjYgMjQwLjEsMTY1LjIgMjQyLjgsMTYyLjQgMjQ1LjQsMTU5LjQgMjQ4LjEsMTU2LjEgMjUwLjgsMTUyLjggMjUzLjUsMTQ5LjQgMjU2LjIsMTQ2LjAgMjU4LjksMTQyLjcgMjYxLjYsMTM5LjcgMjY0LjMsMTM2LjggMjY2LjksMTM0LjMgMjY5LjYsMTMyLjEgMjcyLjMsMTMwLjIgMjc1LjAsMTI4LjggMjc3LjcsMTI3LjggMjgwLjQsMTI3LjIgMjgzLjEsMTI3LjEgMjg1LjgsMTI3LjMgMjg4LjQsMTI3LjkgMjkxLjEsMTI4LjkgMjkzLjgsMTMwLjIgMjk2LjUsMTMxLjggMjk5LjIsMTMzLjcgMzAxLjksMTM1LjcgMzA0LjYsMTM3LjggMzA3LjMsMTQwLjAgMzA5LjksMTQyLjIgMzEyLjYsMTQ0LjUgMzE1LjMsMTQ2LjYgMzE4LjAsMTQ4LjYgMzIwLjcsMTUwLjUgMzIzLjQsMTUyLjEgMzI2LjEsMTUzLjYgMzI4LjgsMTU0LjggMzMxLjQsMTU1LjcgMzM0LjEsMTU2LjMgMzM2LjgsMTU2LjcgMzM5LjUsMTU2LjggMzQyLjIsMTU2LjYgMzQ0LjksMTU2LjIgMzQ3LjYsMTU1LjUgMzUwLjMsMTU0LjcgMzUyLjksMTUzLjYgMzU1LjYsMTUyLjQgMzU4LjMsMTUxLjEgMzYxLjAsMTQ5LjcgMzYzLjcsMTQ4LjIgMzY2LjQsMTQ2LjcgMzY5LjEsMTQ1LjMgMzcxLjgsMTQzLjkgMzc0LjQsMTQyLjUgMzc3LjEsMTQxLjMgMzc5LjgsMTQwLjIgMzgyLjUsMTM5LjMgMzg1LjIsMTM4LjUgMzg3LjksMTM3LjkgMzkwLjYsMTM3LjUgMzkzLjMsMTM3LjMgMzk1LjksMTM3LjIgMzk4LjYsMTM3LjQgNDAxLjMsMTM3LjcgNDA0LjAsMTM4LjEgNDA2LjcsMTM4LjcgNDA5LjQsMTM5LjQgNDEyLjEsMTQwLjIgNDE0LjgsMTQxLjEgNDE3LjQsMTQyLjAgNDIwLjEsMTQyLjkgNDIyLjgsMTQzLjkgNDI1LjUsMTQ0LjkgNDI4LjIsMTQ1LjggNDMwLjksMTQ2LjcgNDMzLjYsMTQ3LjUgNDM2LjMsMTQ4LjIgNDM4LjksMTQ4LjggNDQxLjYsMTQ5LjMgNDQ0LjMsMTQ5LjcgNDQ3LjAsMTQ5LjkgNDQ5LjcsMTUwLjEgNDUyLjQsMTUwLjEgNDU1LjEsMTUwLjAgNDU3LjgsMTQ5LjggNDYwLjQsMTQ5LjUgNDYzLjEsMTQ5LjEgNDY1LjgsMTQ4LjcgNDY4LjUsMTQ4LjEgNDcxLjIsMTQ3LjYgNDczLjksMTQ2LjkgNDc2LjYsMTQ2LjMgNDc5LjMsMTQ1LjcgNDgxLjksMTQ1LjAgNDg0LjYsMTQ0LjQgNDg3LjMsMTQzLjkgNDkwLjAsMTQzLjQnIGZpbGw9J25vbmUnIHN0cm9rZT0nIzBiNGY4YScgc3Ryb2tlLXdpZHRoPScyLjgnIHN0cm9rZS1saW5lY2FwPSdyb3VuZCcgLz4KICA8Y2lyY2xlIGN4PSc2MC4wJyBjeT0nNTAuMCcgcj0nNC41JyBmaWxsPScjMGI0ZjhhJyAvPgogIDx0ZXh0IHg9JzQ2JyB5PSc1NScgZm9udC1zaXplPScxNScgdGV4dC1hbmNob3I9J2VuZCcgZmlsbD0nIzFjMWMxYyc+MTwvdGV4dD4KICA8dGV4dCB4PSc0NicgeT0nMjQ1JyBmb250LXNpemU9JzE1JyB0ZXh0LWFuY2hvcj0nZW5kJyBmaWxsPScjMWMxYzFjJz4tMTwvdGV4dD4KICA8dGV4dCB4PSc1MTAnIHk9JzE1MCcgZm9udC1zaXplPScxNicgZm9udC1zdHlsZT0naXRhbGljJyBmaWxsPScjMWMxYzFjJz50PC90ZXh0PgogIDx0ZXh0IHg9JzYwJyB5PScxOCcgZm9udC1zaXplPScxNicgZm9udC1zdHlsZT0naXRhbGljJyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBmaWxsPScjMWMxYzFjJz51KHQpPC90ZXh0PgogIDx0ZXh0IHg9JzE4OS4wJyB5PSc4OS45JyBmb250LXNpemU9JzE0JyBmaWxsPScjYTQxNjFhJyBmb250LXN0eWxlPSdpdGFsaWMnPsKxZeKBu+KBsMK34oG04bWXPC90ZXh0Pgo8L3N2Zz4=" alt="Graph of an underdamped oscillation u(t) versus t &gt;= 0 starting at (0, 1) with shrinking peaks bounded by dashed upper and lower decay envelopes."><figcaption><div class="fig-title" aria-hidden="true"><span class="fig-label">Figure:</span> Graph of an underdamped oscillation u(t) versus t &gt;= 0 starting at (0, 1) with shrinking peaks bounded by dashed upper and lower decay envelopes.</div></figcaption></figure>
+<p>envelope decays to \(0\)</p>
+</article>
+</section>
+<section class="doc-page" id="page-4" aria-label="Page 4 of 4">
+<div class="page-bar" aria-hidden="true"><span class="page-badge">Page 4 of 4</span></div>
+<article class="math-content">
+<h3>1D Heat Equation</h3>
+<div class="math-display">\[\frac{\partial u}{\partial t} = \alpha^2 \frac{\partial^2 u}{\partial x^2}, \quad 0 &lt; x &lt; L,\ t &gt; 0\]</div>
+<p>Boundary conditions: \(u(0, t) = 0\), \(u(L, t) = 0\). Initial condition: \(u(x, 0) = f(x)\).</p>
+<p>Let \(u(x, t) = X(x)T(t)\):</p>
+<div class="math-display">\[\frac{T'(t)}{\alpha^2 T(t)} = \frac{X''(x)}{X(x)} = -\lambda \quad \leftarrow\ \text{left depends only on } t \text{, right only on } x \text{, so both MUST be constant}\]</div>
+<div class="math-display">\[u(x, t) = \sum_{n=1}^{\infty} b_n \underbrace{\sin\!\left(\frac{n\pi x}{L}\right)}_{\mathclap{\text{spatial mode}}} \underbrace{e^{-\left(\frac{n\pi\alpha}{L}\right)^2 t}}_{\mathclap{\text{exponential decay in time}}}\]</div>
+<ol>
+<li>Fourier coefficients: \(b_n = \frac{2}{L} \int_0^L f(x)\sin\!\left(\frac{n\pi x}{L}\right) dx\)
+</li>
+<li>Long-time limit: \(u(x, t) \to 0\) as \(t \to \infty\) (temperature settles to \(0\)).
+</li>
+</ol>
+</article>
+</section>
+</main>
+</body>
+</html>

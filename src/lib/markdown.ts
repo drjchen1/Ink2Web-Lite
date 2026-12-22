@@ -93,6 +93,48 @@ export function parseNote(line: string): NoteParts | null {
 const stripMath = (s: string) => s.replace(/\$/g, '').replace(TEXT_CMD, '$1').trim();
 const norm = (s: string) => s.replace(/\s+|\\[,;!]|\\left|\\right/g, '');
 
+export const hasLabelWords = (label: string): boolean => labelWords(label).length > 0;
+
+/** Converts a mixed prose/math annotation label into LaTeX math with `\text{...}` runs. */
+export function labelToLatexText(label: string): string {
+  const prose = labelToProse(label);
+  if (!prose) return '';
+  const parts: string[] = [];
+  for (const seg of prose.split(/(\$[^$]+\$)/g)) {
+    if (!seg) continue;
+    if (seg.startsWith('$') && seg.endsWith('$')) {
+      const math = seg.slice(1, -1).trim();
+      const lead = math.match(/^([,;:])\s+([\s\S]+)$/);
+      if (lead && parts.length && parts[parts.length - 1].startsWith('\\text{') && parts[parts.length - 1].endsWith('}')) {
+        parts[parts.length - 1] = `${parts[parts.length - 1].slice(0, -1).trimEnd()}${lead[1]} }`;
+        parts.push(lead[2]);
+      } else {
+        parts.push(math);
+      }
+    } else if (seg.trim()) {
+      parts.push(`\\text{${seg}}`);
+    } else if (parts.length) {
+      parts.push('\\text{ }');
+    }
+  }
+  return parts.join(' ').trim();
+}
+
+/** True when `prose` is a full sentence or clause comment rather than a short noun-phrase definition. */
+function isSentenceComment(prose: string): boolean {
+  const plain = prose.replace(/\$[^$]*\$/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!plain) return false;
+  if (
+    /^(?:for|since|because|if|when|while|as|so|note|remember|recall|here|there|must|can|cannot|can't|won't|don't|do\s+not|never|always|only|needs?|requires?|assuming|provided)\b/i.test(
+      plain,
+    )
+  ) {
+    return true;
+  }
+  return /\b(?:is|are|was|were|must|should|will|would|can|cannot|has|have|does|do|means|exists?|converges?|diverges?|vanishes?|cancels?)\b/i.test(
+    plain,
+  );
+}
 /** English words in a label (3+ letters or common 2-letter words, not LaTeX commands or function names). */
 function labelWords(label: string): string[] {
   const t = label.replace(/\$/g, '').replace(TEXT_CMD, ' $1 ').replace(/\\[a-zA-Z]+/g, ' ');
@@ -145,7 +187,8 @@ export function labelToProse(label: string): string {
     }
     // Runs of words: a 3+ letter word (or a common short word like "as") not part of a
     // LaTeX command, plus following words. A word followed by _ ^ { ( is math ("in(x)").
-    const run = /(?<![\\A-Za-z])(?:[A-Za-z]{3,}|as|is|of|to|in|at|by|on|or|if|an)(?:\s+[A-Za-z]{2,}(?![A-Za-z_^{(]))*(?![A-Za-z_^{(])/g;
+    const run =
+      /(?<![\\A-Za-z])(?:[A-Za-z]{3,}|as|is|of|to|in|at|by|on|or|if|an|so|we|do|no|it|a(?=\s+["“]?[A-Za-z]{2,}))(?:\s+(?:[A-Za-z]{2,}|a(?=\s+["“]?[A-Za-z]{2,}))(?![A-Za-z_^{(]))*(?![A-Za-z_^{(])/g;
     let last = 0;
     let m: RegExpExecArray | null;
     while ((m = run.exec(seg))) {
@@ -212,6 +255,7 @@ export function noteClause({ target, label, color }: NoteParts): string | null {
     )
       clause = `$${t}$ ${prose}`;
     else if (/^\?|^(we|you|it|this|that|turn|reset|break|check|use|take|find)\b/i.test(prose)) clause = `$${t}$: ${prose}`;
+    else if (isSentenceComment(prose)) clause = `$${t}$: ${prose}`;
     else if (!hasMath && wordCount === 1 && DESCRIPTIVE.test(prose)) clause = `$${t}$ is ${prose}`;
     else if (!hasMath && wordCount <= 3) clause = `$${t}$ is the ${prose}`;
     else clause = `$${t}$ is ${prose}`;
@@ -249,6 +293,11 @@ function joinClauses(c: string[]): string {
   if (c.length === 2) return `${c[0]} and ${c[1]}`;
   return `${c.slice(0, -1).join(', ')}, and ${c[c.length - 1]}`;
 }
+
+const isCommentClause = (c: string): boolean => {
+  const inner = c.replace(new RegExp(`^\\[\\[(?:${INK_NAMES}):\\s*|\\]\\]$`, 'gi'), '').trim();
+  return /^\$[^$]+\$: /.test(inner);
+};
 
 /**
  * Turns each run of consecutive [[note: term | words]] lines (blank lines between
@@ -291,13 +340,16 @@ export function composeNotes(md: string, style: 'prose' | 'list' = 'prose'): str
       notes.push(next);
       j = k + 1;
     }
+    const clauses = notes.map(noteClause).filter((c): c is string => !!c);
+    const allComments = clauses.length > 0 && clauses.every(isCommentClause);
     if (style === 'list') {
       const items = notes.map(noteListItem).filter((c): c is string => !!c);
-      if (items.length) out.push('**where:**', ...items, '');
+      if (items.length) out.push(allComments ? '**Notes:**' : '**where:**', ...items, '');
     } else {
-      const clauses = notes.map(noteClause).filter((c): c is string => !!c);
       // The sentence ends its paragraph, so the next line of the notes starts a new one.
-      if (clauses.length) out.push(`[[where: where ${joinClauses(clauses)}.]]`, '');
+      if (clauses.length) {
+        out.push(allComments ? `[[where: ${clauses.join('; ')}.]]` : `[[where: where ${joinClauses(clauses)}.]]`, '');
+      }
     }
     i = j - 1;
   }
@@ -381,15 +433,127 @@ export function accessibleTexColors(tex: string): string {
   );
 }
 
+type BraceToken = { kind: 'word' | 'math'; text: string; len: number };
+
+function splitTopLevelWhitespace(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '\\') {
+      if (start < 0) start = i;
+      i++;
+      continue;
+    }
+    if (ch === '{') {
+      if (start < 0) start = i;
+      depth++;
+    } else if (ch === '}') {
+      if (depth > 0) depth--;
+    } else if (/\s/.test(ch) && depth === 0) {
+      if (start >= 0) {
+        out.push(s.slice(start, i));
+        start = -1;
+      }
+      continue;
+    }
+    if (start < 0 && !/\s/.test(ch)) start = i;
+  }
+  if (start >= 0) out.push(s.slice(start));
+  return out;
+}
+
+function tokenizeBraceLabel(label: string): BraceToken[] {
+  const tokens: BraceToken[] = [];
+  const textCmd = /\\text\s*\{/g;
+  let pos = 0;
+  let m: RegExpExecArray | null;
+  const pushMath = (seg: string) => {
+    for (const chunk of splitTopLevelWhitespace(seg)) {
+      const len = Math.max(1, chunk.replace(/\\[a-zA-Z]+/g, 'x').replace(/[{}]/g, '').length);
+      tokens.push({ kind: 'math', text: chunk, len });
+    }
+  };
+  while ((m = textCmd.exec(label))) {
+    if (m.index > pos) pushMath(label.slice(pos, m.index));
+    const open = m.index + m[0].length - 1;
+    const end = groupEnd(label, open);
+    if (end < 0) {
+      pushMath(label.slice(m.index));
+      pos = label.length;
+      break;
+    }
+    const inner = label.slice(open + 1, end - 1).trim();
+    if (inner) {
+      for (const w of inner.split(/\s+/)) tokens.push({ kind: 'word', text: w, len: w.length });
+    }
+    pos = end;
+    textCmd.lastIndex = pos;
+  }
+  if (pos < label.length) pushMath(label.slice(pos));
+  return tokens;
+}
+
+function renderBraceLine(tokens: BraceToken[]): string {
+  const parts: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].kind === 'math') {
+      parts.push(tokens[i].text);
+      continue;
+    }
+    const prevIsMath = i > 0 && tokens[i - 1].kind === 'math';
+    let j = i;
+    const words: string[] = [];
+    while (j < tokens.length && tokens[j].kind === 'word') {
+      words.push(tokens[j].text);
+      j++;
+    }
+    const nextIsMath = j < tokens.length && tokens[j].kind === 'math';
+    parts.push(`\\text{${prevIsMath ? ' ' : ''}${words.join(' ')}${nextIsMath ? ' ' : ''}}`);
+    i = j - 1;
+  }
+  return parts.join(' ');
+}
+
+function wrapBraceLabel(label: string): string {
+  if (/\\(?:mathclap|substack)\b|\\begin\s*\{|\\\\/.test(label)) return label;
+  if (!/\\text\s*\{/.test(label)) return label;
+  const tokens = tokenizeBraceLabel(label);
+  if (!tokens.length) return label;
+  const totalLen = tokens.reduce((s, t) => s + t.len, 0) + Math.max(0, tokens.length - 1);
+  if (totalLen <= 24 || tokens.length < 2) return `\\mathclap{${label}}`;
+
+  const numLines = Math.max(2, Math.ceil(totalLen / 26));
+  const target = Math.max(Math.ceil(totalLen / numLines) + 4, 26);
+  const lines: BraceToken[][] = [];
+  let cur: BraceToken[] = [];
+  let curLen = 0;
+  for (const tok of tokens) {
+    const nextLen = cur.length ? curLen + 1 + tok.len : tok.len;
+    if (cur.length && nextLen > target) {
+      lines.push(cur);
+      cur = [tok];
+      curLen = tok.len;
+    } else {
+      cur.push(tok);
+      curLen = nextLen;
+    }
+  }
+  if (cur.length) lines.push(cur);
+  if (lines.length === 1) return `\\mathclap{${label}}`;
+  return `\\substack{${lines.map(renderBraceLine).join('\\\\ ')}}`;
+}
+
 /**
  * Handwritten notes hang a note under or over a term without pushing the
- * neighboring symbols apart. In LaTeX a wide label widens the term, so text labels
- * of arrow notes (\underset/\overset) and brace notes (\underbrace/\overbrace) are
- * wrapped in \mathclap (zero width, centered; needs the mathtools extension, which
- * the export and the preview load). Math-only labels like \cos(\delta) are left as is.
+ * neighboring symbols apart. In LaTeX a wide label widens the term, so short text
+ * labels of arrow notes (\underset/\overset) and brace notes (\underbrace/\overbrace)
+ * are wrapped in \mathclap (needs mathtools). Long brace labels (> ~24 chars) wrap into
+ * balanced \substack lines without \mathclap so they never clip at margins.
  */
 export function clapTextLabels(tex: string): string {
-  const wrap = (label: string) =>
+  const wrapArrow = (label: string) =>
     /\\text\s*\{/.test(label) && !/^\s*\\mathclap\b/.test(label) ? `\\mathclap{${label}}` : label;
   let out = '';
   let i = 0;
@@ -401,7 +565,7 @@ export function clapTextLabels(tex: string): string {
     if (end < 0) break;
     if (m[1] === 'underset' || m[1] === 'overset') {
       // \underset{LABEL}{term}: the first group is the label.
-      out += tex.slice(i, open) + `{${wrap(tex.slice(open + 1, end - 1))}}`;
+      out += tex.slice(i, open) + `{${wrapArrow(tex.slice(open + 1, end - 1))}}`;
       i = end;
     } else {
       // \underbrace{term}_{LABEL} / \overbrace{term}^{LABEL}
@@ -410,7 +574,7 @@ export function clapTextLabels(tex: string): string {
       const lOpen = end + after[0].length - 1;
       const lEnd = groupEnd(tex, lOpen);
       if (lEnd < 0) break;
-      out += tex.slice(i, lOpen) + `{${wrap(tex.slice(lOpen + 1, lEnd - 1))}}`;
+      out += tex.slice(i, lOpen) + `{${wrapBraceLabel(tex.slice(lOpen + 1, lEnd - 1))}}`;
       i = lEnd;
     }
     cmd.lastIndex = i;

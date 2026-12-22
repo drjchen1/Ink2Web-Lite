@@ -45,4 +45,24 @@ assert(html.includes('is oscillation with frequency \\(\\omega_n = \\sqrt{\\frac
 assert(html.includes('is oscillation with frequency \\(\\omega\\).</span>'), html);
 assert(!/oscillation\s*with\s*frequency\s*[^<]*=\s*\\\(\\omega_n/.test(html.replace('frequency \\(\\omega_n =', '')), 'no "=" joining term and words');
 assert.deepEqual(latexWarnings(composeNotes(md)), []);
+
+/* ---- full-sentence commentary notes do not force "where X is ..." ---- */
+{
+  const c1 = noteClause({ target: 'dt', label: 'variable is t so s is a "constant"' });
+  assert.equal(c1, '$dt$: variable is $t$ so $s$ is a "constant"');
+  const c2 = noteClause({
+    target: '\\lim_{a \\to \\infty} -\\frac{1}{s} e^{-sa}',
+    label: 'for the integral to converge, this limit MUST exist',
+  });
+  assert.equal(c2, '$\\lim_{a \\to \\infty} -\\frac{1}{s} e^{-sa}$: for the integral to converge, this limit MUST exist');
+  const noteMd = '$$\\int_0^\\infty e^{-st}\\,dt$$\n[[note: dt | variable is t so s is a "constant"]]';
+  assert.equal(
+    composeNotes(noteMd, 'prose'),
+    '$$\\int_0^\\infty e^{-st}\\,dt$$\n[[where: $dt$: variable is $t$ so $s$ is a "constant".]]\n',
+  );
+  assert.equal(
+    composeNotes(noteMd, 'list'),
+    '$$\\int_0^\\infty e^{-st}\\,dt$$\n**Notes:**\n* $dt$: variable is $t$ so $s$ is a "constant"\n',
+  );
+}
 console.log('All note wording tests passed.');

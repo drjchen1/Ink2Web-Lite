@@ -7,7 +7,8 @@ assert.equal(p, TRANSCRIBE_USER);
 assert(p.indexOf('Most important') < p.indexOf('Other rules'), 'math rule first');
 for (const f of ['\\sin', '\\cos', '\\tan', '\\log', '\\ln', '\\sqrt', '\\times', '\\cdot']) assert(p.includes(f), f);
 assert(p.includes('[[note: term | note]]'), 'note format');
-for (const cmd of ['\\underset', '\\overset', '\\underbrace', '\\overbrace', '\\substack']) assert(!p.includes(cmd), `no ${cmd} in prompt`);
+for (const cmd of ['\\underset', '\\overset', '\\substack']) assert(!p.includes(cmd), `no ${cmd} in prompt`);
+for (const cmd of ['\\underbrace', '\\leftarrow']) assert(p.includes(cmd), `${cmd} in prompt`);
 assert(p.includes('around words is NOT a drawing'));
 assert(p.includes('box around a formula or result: \\boxed{...}'));
 assert(!p.includes('[[box'));
@@ -66,8 +67,9 @@ const L = TRANSCRIBE_LARGE;
 assert(L.indexOf('EVERY piece of math') < L.indexOf('Text and layout'), 'math rule first');
 for (const f of ['\\sin', '\\cos', '\\tan', '\\log', '\\ln', '\\sqrt', '\\times', '\\cdot']) assert(L.includes(f), f);
 assert(L.includes('[[note: term | note]]'), 'note format');
-// The same formats as the everyday prompt, so one clean-up serves both.
-for (const cmd of ['\\underset', '\\overset', '\\underbrace', '\\overbrace', '\\substack']) assert(!L.includes(cmd), `no ${cmd}`);
+// Keep the same core formats across both prompts, while allowing native braces and inline arrows.
+for (const cmd of ['\\underset', '\\overset', '\\substack']) assert(!L.includes(cmd), `no ${cmd}`);
+for (const cmd of ['\\underbrace', '\\leftarrow']) assert(L.includes(cmd), `${cmd} in large prompt`);
 assert(L.includes('Never put it in the FIGURE description'));
 assert(L.includes('around words is NOT a drawing'));
 assert(L.includes('spelling mistakes included'));

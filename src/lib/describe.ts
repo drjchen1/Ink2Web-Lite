@@ -13,6 +13,7 @@
  */
 
 import { plainMath, rendersAsWritten } from './exportHtml.ts';
+import { isNoneVeto } from './prompts.ts';
 import { stripThinkingTraces } from './transcript.ts';
 
 export const DESCRIBE_SCHEMA = {
@@ -26,7 +27,10 @@ export const DESCRIBE_SCHEMA = {
 
 export const DESCRIBE_SYSTEM = 'You write alt text and descriptions of hand-drawn math figures for blind students.';
 
-export function describePrompt(notes: string): string {
+export function describePrompt(notes: string, autoDetected = false): string {
+  const vetoRule = autoDetected
+    ? '\nIf this automatically cropped image is NOT a drawing, graph, or diagram (for example, it is only a boxed equation, underlined heading, table, or text already transcribed in the notes), answer {"title": "NONE", "description": ""}.\n'
+    : '';
   return `The image is one hand-drawn figure from a page of math notes. Below are the notes around it; ">>> THIS FIGURE <<<" marks where the figure is.
 
 Write two things about the drawing:
@@ -34,7 +38,7 @@ Write two things about the drawing:
 - "description": two to five sentences for a blind student, in this order: the kind of drawing and its axes with their labels; each curve or shape and how it behaves (increasing, oscillating, decaying, where it starts and ends); marked points, values, and labels on the drawing; dashed lines, arrows, and shaded or hatched regions. Write math in LaTeX inside dollar signs, like $f(x) = e^{2x}$. Use the notes to name things exactly (the function, the interval), but describe only what is drawn.
 
 Do not solve, explain, or add anything that is not in the drawing. Do not repeat the sentences written next to the drawing.
-
+${vetoRule}
 Notes:
 ${notes}
 
@@ -76,6 +80,8 @@ export interface FigureDescription {
   /** The title in plain words: the alt text. */
   alt: string;
   description: string;
+  /** True when the model vetoed an auto-detected crop as not a real drawing. */
+  notAFigure?: true;
 }
 
 /**
@@ -89,10 +95,14 @@ export function parseDescription(answer: string): FigureDescription | null {
     try {
       const j = JSON.parse(c) as { title?: unknown; description?: unknown };
       const raw = typeof j.title === 'string' ? tidyTitle(j.title) : '';
+      const rawDesc = typeof j.description === 'string' ? tidyDescription(j.description) : '';
+      if (raw && isNoneVeto(raw) && (!rawDesc || isNoneVeto(rawDesc))) {
+        return { title: '', alt: '', description: '', notAFigure: true };
+      }
       const alt = raw ? plainTitle(raw) : '';
       // Shown in the caption bar only when it has math that renders as written.
       const title = raw && rendersAsWritten(raw) ? raw : alt;
-      const description = typeof j.description === 'string' ? tidyDescription(j.description) : '';
+      const description = rawDesc;
       if (alt || description) return { title, alt, description };
     } catch {
       /* try the next form */
@@ -106,6 +116,7 @@ export function parseDescription(answer: string): FigureDescription | null {
  * math to show (else none, so an older title doesn't linger), and the description.
  */
 export function describedPatch(d: FigureDescription): { alt?: string; title?: string; description?: string } {
+  if (d.notAFigure) return {};
   return {
     ...(d.alt ? { alt: d.alt, title: d.title && d.title !== d.alt ? d.title : undefined } : {}),
     ...(d.description ? { description: d.description } : {}),

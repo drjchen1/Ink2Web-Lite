@@ -1,10 +1,10 @@
 import type { ModelInfo, Provider, Settings } from '../types.ts';
 import * as ollama from './ollama.ts';
 import * as genai from './genai.ts';
-import { VISION_NAME, type ChatRequest } from './ollama.ts';
+import { OllamaError, VISION_NAME, type ChatRequest, type ModelErrorCode, type PullProgress } from './ollama.ts';
 import { resolveProxyUrl } from './desktop.ts';
 
-export { VISION_NAME };
+export { OllamaError, VISION_NAME, type ModelErrorCode, type PullProgress };
 
 /**
  * One door to the model (3.0): local Ollama or Purdue GenAI Studio. The pipeline only
@@ -43,6 +43,89 @@ export async function unloadModel(s: Pick<Settings, 'provider' | 'baseUrl' | 'mo
   if (s.provider === 'genai' || !s.model) return false;
   const baseUrl = await resolveProxyUrl(endpoint(s).baseUrl);
   return ollama.unloadModel(baseUrl, s.model);
+}
+
+/** Downloads an Ollama model by name with streaming progress callbacks. */
+export async function pullModel(
+  s: Pick<Settings, 'provider' | 'baseUrl'>,
+  model: string,
+  onProgress?: (p: PullProgress) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (s.provider === 'genai') throw new OllamaError('Model download is only available for local Ollama.', 'http');
+  const baseUrl = await resolveProxyUrl(endpoint(s).baseUrl);
+  return ollama.pullModel(baseUrl, model, onProgress, signal);
+}
+
+export interface RecommendedModel {
+  name: string;
+  badge: string;
+  size: string;
+  note: string;
+}
+
+export const RECOMMENDED_MODELS: RecommendedModel[] = [
+  {
+    name: 'qwen3.5:4b-mlx',
+    badge: 'Best for Apple Silicon',
+    size: '~3.4 GB',
+    note: 'Strongest handwriting OCR and mathematical SVG redraws on M-series Macs.',
+  },
+  {
+    name: 'qwen3-vl:4b-instruct-q4_K_M',
+    badge: 'Cross-platform',
+    size: '~3.3 GB',
+    note: 'Fast 4B vision model for Mac, Windows, and Linux.',
+  },
+  {
+    name: 'qwen2.5vl:3b',
+    badge: 'Lightest',
+    size: '~3.2 GB',
+    note: 'Compact 3B fallback for tight 8 GB machines or simpler pages.',
+  },
+];
+
+export type SetupState =
+  | 'loading'
+  | 'ready'
+  | 'ollama_unreachable'
+  | 'ollama_no_models'
+  | 'ollama_no_vision'
+  | 'genai_needs_key'
+  | 'genai_unreachable'
+  | 'error';
+
+/** Classifies the current model/backend state into an actionable setup state for the UI. */
+export function classifySetupState(input: {
+  provider: Provider;
+  models: ModelInfo[];
+  selectedModel: string;
+  modelError: string;
+  modelErrorCode?: ModelErrorCode;
+  loadingModels: boolean;
+  genaiHasKey?: boolean | null;
+}): SetupState {
+  const { provider, models, selectedModel, modelError, modelErrorCode, loadingModels, genaiHasKey } = input;
+  if (loadingModels && !models.length && !modelError) return 'loading';
+
+  if (provider === 'ollama') {
+    if (modelErrorCode === 'unreachable') return 'ollama_unreachable';
+    if (modelError) {
+      if (!models.length && /has no models/i.test(modelError)) return 'ollama_no_models';
+      return 'error';
+    }
+    if (!models.length) return 'ollama_no_models';
+    const selected = models.find((m) => m.name === selectedModel);
+    if (models.every((m) => m.vision === false) || selected?.vision === false) return 'ollama_no_vision';
+    return 'ready';
+  }
+
+  if (modelErrorCode === 'auth') return 'genai_needs_key';
+  if (modelErrorCode === 'unreachable') return 'genai_unreachable';
+  if (genaiHasKey === false && !models.length) return 'genai_needs_key';
+  if (modelError) return 'error';
+  if (!models.length) return 'genai_needs_key';
+  return 'ready';
 }
 
 /** LightOnOCR models expect native empty/grounding prompts rather than instruction chat prompts. */

@@ -1,7 +1,7 @@
 // Run: npm test
 import assert from 'node:assert/strict';
 import { analyzeLayout, buildInkMap, defaultLayout, matchFigures, textWeight } from '../src/lib/layout.ts';
-import { besideUnitCount, placeByPosition, renumber } from '../src/lib/placement.ts';
+import { besideUnitCount, isLikelyBoxedEquationRegion, placeByPosition, pruneFigures, renumber } from '../src/lib/placement.ts';
 import { insertMarkerAt, markerUnitIndex, moveMarker, removeMarkers, sourceUnits } from '../src/lib/transcript.ts';
 
 /* ---- synthetic page: text, a narrow spring with labels + text beside, an integral, a graph ---- */
@@ -96,5 +96,125 @@ assert.equal(moveMarker('[[FIGURE 1]]\na', 1, -1), '[[FIGURE 1]]\na', 'no-op at 
 assert.equal(markerUnitIndex(multi).get(1), 2);
 assert.equal(insertMarkerAt('a\nb', 7, 1), 'a\n\n[[FIGURE 7]]\n\nb');
 assert(textWeight('$$\\int_{0}^{\\pi/2} \\sin(x) \\, dx = 1$$') < 25, 'LaTeX commands do not inflate weight');
+
+/* ---- boxed equations (closed & broken-corner/arrow-gap) vs framed graph ---- */
+{
+  const makePage = (draw: (mark: (x0: number, y0: number, x1: number, y1: number) => void) => void) => {
+    const px = new Uint8ClampedArray(W * H * 4).fill(245);
+    const mark = (x0: number, y0: number, x1: number, y1: number) => {
+      [x0, y0, x1, y1] = [x0, y0, x1, y1].map(Math.round);
+      for (let y = Math.max(0, y0); y < Math.min(H, y1); y++)
+        for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) {
+          const idx = (y * W + x) * 4;
+          px[idx] = 20;
+          px[idx + 1] = 30;
+          px[idx + 2] = 110;
+        }
+    };
+    const row = (y: number, x0: number, x1: number) => {
+      for (let x = x0; x < x1; x += 44) for (let s = x; s < Math.min(x + 32, x1); s += 6) mark(s, y, s + 2, y + 12);
+    };
+    // Surrounding ordinary handwriting establishes normal `unit` (~12 px).
+    row(40, 90, 620);
+    row(85, 90, 620);
+    row(450, 90, 620);
+    row(500, 90, 560);
+    draw(mark);
+    return { layout: analyzeLayout(buildInkMap(px, W, H)), row };
+  };
+
+  // 1. Closed hand-drawn boxed equation: not a figure, equation still present in lines.
+  const closed = makePage((mark) => {
+    mark(90, 170, 650, 174);
+    mark(90, 260, 650, 264);
+    mark(90, 170, 94, 264);
+    mark(646, 170, 650, 264);
+    for (let x = 130; x < 600; x += 44) for (let s = x; s < Math.min(x + 32, 600); s += 6) mark(s, 210, s + 2, 224);
+  }).layout;
+  assert.equal(closed.figures.length, 0, 'closed boxed equation is ignored as a figure');
+  assert(closed.lines.some((l) => l.y > 0.3 && l.y < 0.42), 'equation inside closed box is still tracked in lines');
+
+  // 2. Broken top-left corner + 3 gaps in bottom border for upward arrows (Laplace photo pattern).
+  const broken = makePage((mark) => {
+    // Top line starts slightly right of the left wall (broken top-left corner).
+    mark(118, 170, 650, 174);
+    // Left and right walls.
+    mark(90, 188, 94, 264);
+    mark(646, 170, 650, 264);
+    // Bottom border split by 3 annotation-arrow gaps.
+    mark(98, 260, 250, 264);
+    mark(285, 260, 340, 264);
+    mark(375, 260, 540, 264);
+    mark(575, 260, 646, 264);
+    // Tall integral inside + equation words.
+    mark(330, 185, 336, 245);
+    for (let x = 125; x < 610; x += 46) for (let s = x; s < Math.min(x + 32, 610); s += 6) mark(s, 208, s + 2, 222);
+    // Upward arrows right under the 3 bottom gaps (still below bottom border).
+    mark(267, 250, 270, 285);
+    mark(357, 250, 360, 285);
+    mark(557, 250, 560, 285);
+  }).layout;
+  assert.equal(broken.figures.length, 0, 'broken-corner + arrow-gap boxed equation is not treated as a figure');
+  assert(broken.lines.some((l) => l.y > 0.3 && l.y < 0.45), 'equation inside broken box remains in lines');
+
+  // 3. Real boxed/framed coordinate graph (tall connected curve + axes inside frame): STILL detected!
+  const framedGraph = makePage((mark) => {
+    mark(120, 160, 580, 164);
+    mark(120, 360, 580, 364);
+    mark(120, 160, 124, 364);
+    mark(576, 160, 580, 364);
+    // Axes + tall diagonal curve spanning most of the interior.
+    mark(165, 190, 168, 330);
+    mark(165, 327, 520, 330);
+    for (let x = 170; x < 500; x += 3) mark(x, 320 - (x - 170) * 0.38, x + 3, 324 - (x - 170) * 0.38);
+  }).layout;
+  assert.equal(framedGraph.figures.length, 1, 'real framed coordinate graph is still detected as a figure');
+}
+
+/* ---- boxed cross-check & figure pruning ---- */
+{
+  const src = [
+    '## Laplace Transform',
+    '',
+    '$$\\boxed{\\mathcal{L}\\{f(t)\\} = \\int_0^{\\infty} f(t)e^{-st}\\,dt}$$',
+    '',
+    'Let us try $f(t) = 1$.',
+  ].join('\n');
+  const txtLines = [
+    { y: 0.08, x0: 0.3, x1: 0.7 },
+    { y: 0.45, x0: 0.1, x1: 0.9 },
+    { y: 0.85, x0: 0.1, x1: 0.6 },
+  ];
+  assert.equal(
+    isLikelyBoxedEquationRegion({ x: 0.08, y: 0.36, w: 0.8, h: 0.14 }, src, txtLines),
+    true,
+    'wide box aligned with \\boxed{...} band matches',
+  );
+  assert.equal(
+    isLikelyBoxedEquationRegion({ x: 0.15, y: 0.6, w: 0.35, h: 0.25 }, src, txtLines),
+    false,
+    'compact figure box is not treated as a boxed equation',
+  );
+  assert.equal(
+    isLikelyBoxedEquationRegion({ x: 0.08, y: 0.36, w: 0.8, h: 0.14 }, 'No boxes here', txtLines),
+    false,
+    'no \\boxed{...} means no match',
+  );
+
+  const pruned = pruneFigures(
+    'Intro\n\n[[FIGURE 1]]\n\n[[FIGURE 2]]\n\n[[FIGURE 3]]\n\nEnd',
+    [
+      { id: 1, besidePrevious: false },
+      { id: 2, besidePrevious: true },
+      { id: 3, besidePrevious: false },
+    ],
+    [1],
+  );
+  assert.equal(pruned.source, 'Intro\n\n[[FIGURE 1]]\n\n[[FIGURE 2]]\n\nEnd');
+  assert.deepEqual(pruned.figures, [
+    { id: 1, besidePrevious: false },
+    { id: 2, besidePrevious: false },
+  ]);
+}
 
 console.log('All layout tests passed.');

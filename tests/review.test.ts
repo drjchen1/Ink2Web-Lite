@@ -14,6 +14,7 @@ import {
   issueKey,
   mergeBlockWithNext,
   pageIssues,
+  removeFigureFromPage,
   splitBlocks,
   splitTextAtCursor,
 } from '../src/lib/editing.ts';
@@ -255,6 +256,42 @@ const mkFig = (id: number, y: number, h = 0.25, extra: Partial<Figure> = {}): Fi
   assert.deepEqual(pageIssues(cleanPage), []);
   assert.deepEqual(collectReviewItems([cleanPage]), []);
   assert.equal(dismissAllPageIssues(cleanPage), null);
+}
+
+/* ---------------- 7. autoDetected ReviewItem flag & removeFigureFromPage ---------------- */
+{
+  const p: Page = {
+    id: 'a1',
+    label: 'a1.pdf',
+    image: new Blob([]),
+    url: '',
+    width: 800,
+    height: 1000,
+    status: 'done',
+    source: 'Intro\n\n[[FIGURE 1]]\n\n[[FIGURE 2]]\n\n[[FIGURE 3]]\n\nOutro',
+    figures: [
+      mkFig(1, 0.2, 0.15, { alt: '', autoDetected: true, needsReview: true }),
+      mkFig(2, 0.2, 0.15, { alt: 'Partner graph', besidePrevious: true, autoDetected: false, needsReview: true }),
+      mkFig(3, 0.6, 0.2, { alt: 'Model figure', autoDetected: false, needsReview: true }),
+    ],
+  };
+
+  const items = collectReviewItems([p]);
+  assert.equal(items.filter((x) => x.figure === 1).every((x) => x.autoDetected === true), true);
+  assert.equal(items.filter((x) => x.figure === 2 || x.figure === 3).some((x) => x.autoDetected), false);
+
+  const removed = removeFigureFromPage(p, 1);
+  assert(!removed.source.includes('[[FIGURE 1]]'), 'marker for removed autoDetected figure is stripped');
+  assert(removed.source.includes('[[FIGURE 2]]') && removed.source.includes('[[FIGURE 3]]'));
+  assert.deepEqual(
+    removed.figures.map((f) => [f.id, Boolean(f.besidePrevious)]),
+    [
+      [2, false],
+      [3, false],
+    ],
+    'former row partner clears besidePrevious when autoDetected partner is removed',
+  );
+  assert.equal(removed.figures[0].besidePrevious, false);
 }
 
 console.log('Review and touch-up tests passed.');

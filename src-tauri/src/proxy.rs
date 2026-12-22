@@ -27,11 +27,85 @@ const ALLOWED_ORIGINS: &[&str] = &[
 ];
 
 #[derive(Clone)]
+pub struct ProxyHandle {
+    pub port: u16,
+    pub ollama_host: String,
+    pub genai_url: String,
+    pub genai_api_key: Arc<RwLock<String>>,
+    pub config_path: Option<PathBuf>,
+}
+
+#[derive(Clone)]
 struct ProxyState {
     ollama_host: String,
     genai_url: String,
     genai_api_key: Arc<RwLock<String>>,
     client: reqwest::Client,
+}
+
+/// Writes, updates, or removes a single `KEY=VALUE` entry in a `.env.local` file.
+pub fn upsert_dotenv_var(path: &Path, key: &str, value: &str) -> Result<(), String> {
+    if value.contains('\n') || value.contains('\r') {
+        return Err("API key must be a single line.".to_string());
+    }
+    let trimmed = value.trim();
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Could not create config folder: {e}"))?;
+        }
+    }
+
+    let existing = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("Could not read config file: {e}")),
+    };
+
+    let mut out: Vec<String> = Vec::new();
+    let mut replaced = false;
+
+    for raw in existing.lines() {
+        let line = raw.trim();
+        let matches_key = if !line.is_empty() && !line.starts_with('#') {
+            line.split_once('=')
+                .map(|(k, _)| k.trim() == key)
+                .unwrap_or(false)
+        } else {
+            false
+        };
+
+        if matches_key {
+            if !trimmed.is_empty() && !replaced {
+                out.push(format!("{key}={trimmed}"));
+                replaced = true;
+            }
+        } else {
+            out.push(raw.to_string());
+        }
+    }
+
+    if !trimmed.is_empty() && !replaced {
+        out.push(format!("{key}={trimmed}"));
+    }
+
+    let content = if out.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", out.join("\n"))
+    };
+
+    std::fs::write(path, content.as_bytes())
+        .map_err(|e| format!("Could not save config file: {e}"))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let perms = std::fs::Permissions::from_mode(0o600);
+        let _ = std::fs::set_permissions(path, perms);
+    }
+
+    Ok(())
 }
 
 fn read_dotenv_file(path: &Path, out: &mut HashMap<String, String>) {
@@ -281,7 +355,8 @@ async fn proxy_handler(State(state): State<ProxyState>, req: Request) -> Respons
     (status, out_headers, body).into_response()
 }
 
-pub async fn start(config_dir: Option<PathBuf>) -> Result<u16, String> {
+pub async fn start(config_dir: Option<PathBuf>) -> Result<ProxyHandle, String> {
+    let config_path = config_dir.as_ref().map(|d| d.join(".env.local"));
     let fallbacks = load_env_fallbacks(config_dir.as_deref());
     let ollama_host = env_or_fallback("OLLAMA_HOST", &fallbacks, "http://127.0.0.1:11434")
         .trim_end_matches('/')
@@ -289,7 +364,7 @@ pub async fn start(config_dir: Option<PathBuf>) -> Result<u16, String> {
     let genai_url = env_or_fallback("GENAI_URL", &fallbacks, "https://genai.rcac.purdue.edu")
         .trim_end_matches('/')
         .to_string();
-    let genai_api_key = env_or_fallback("GENAI_API_KEY", &fallbacks, "");
+    let genai_api_key = Arc::new(RwLock::new(env_or_fallback("GENAI_API_KEY", &fallbacks, "")));
 
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
@@ -297,9 +372,9 @@ pub async fn start(config_dir: Option<PathBuf>) -> Result<u16, String> {
         .map_err(|e| format!("Failed to build HTTP proxy client: {e}"))?;
 
     let state = ProxyState {
-        ollama_host,
-        genai_url,
-        genai_api_key: Arc::new(RwLock::new(genai_api_key)),
+        ollama_host: ollama_host.clone(),
+        genai_url: genai_url.clone(),
+        genai_api_key: Arc::clone(&genai_api_key),
         client,
     };
 
@@ -316,5 +391,78 @@ pub async fn start(config_dir: Option<PathBuf>) -> Result<u16, String> {
         let _ = axum::serve(listener, app).await;
     });
 
-    Ok(port)
+    Ok(ProxyHandle {
+        port,
+        ollama_host,
+        genai_url,
+        genai_api_key,
+        config_path,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_env_path(name: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        std::env::temp_dir()
+            .join(format!("ink2web_proxy_test_{name}_{nanos}"))
+            .join(".env.local")
+    }
+
+    #[test]
+    fn upsert_creates_updates_and_removes_preserving_other_lines() {
+        let path = temp_env_path("crud");
+        let dir = path.parent().unwrap().to_path_buf();
+
+        // Create directory and file with a comment + OLLAMA_HOST
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, "# Local settings\nOLLAMA_HOST=http://127.0.0.1:11434\n").unwrap();
+
+        // Insert new key
+        upsert_dotenv_var(&path, "GENAI_API_KEY", " sk-first ").unwrap();
+        let after_insert = std::fs::read_to_string(&path).unwrap();
+        assert!(after_insert.contains("# Local settings\n"));
+        assert!(after_insert.contains("OLLAMA_HOST=http://127.0.0.1:11434\n"));
+        assert!(after_insert.contains("GENAI_API_KEY=sk-first\n"));
+
+        // Update existing key
+        upsert_dotenv_var(&path, "GENAI_API_KEY", "sk-second").unwrap();
+        let after_update = std::fs::read_to_string(&path).unwrap();
+        assert!(!after_update.contains("sk-first"));
+        assert!(after_update.contains("GENAI_API_KEY=sk-second\n"));
+        assert!(after_update.contains("OLLAMA_HOST=http://127.0.0.1:11434\n"));
+
+        // Remove when empty
+        upsert_dotenv_var(&path, "GENAI_API_KEY", "   ").unwrap();
+        let after_remove = std::fs::read_to_string(&path).unwrap();
+        assert!(!after_remove.contains("GENAI_API_KEY"));
+        assert!(after_remove.contains("# Local settings\n"));
+        assert!(after_remove.contains("OLLAMA_HOST=http://127.0.0.1:11434\n"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn upsert_creates_missing_parent_dir_and_rejects_newlines() {
+        let path = temp_env_path("mkdir");
+        let dir = path.parent().unwrap().to_path_buf();
+
+        assert!(upsert_dotenv_var(&path, "GENAI_API_KEY", "sk-bad\nline").is_err());
+        assert!(upsert_dotenv_var(&path, "GENAI_API_KEY", "sk-bad\rline").is_err());
+        assert!(!path.exists());
+
+        upsert_dotenv_var(&path, "GENAI_API_KEY", "sk-created").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "GENAI_API_KEY=sk-created\n"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

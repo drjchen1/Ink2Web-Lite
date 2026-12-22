@@ -1,4 +1,5 @@
 import type { AnnotationStyle, Box } from '../types.ts';
+import { hasLabelWords, labelToLatexText } from './markdown.ts';
 
 /** Pure helpers for cleaning model output and editing the page source. No DOM access. */
 
@@ -150,11 +151,19 @@ function isInlineConditionBrace(cmd: string, clean: string): boolean {
   return false;
 }
 
+const normTex = (s: string) => s.replace(/\s+|\\[,;!]|\\left|\\right/g, '');
+
 /**
- * Removes \underset, \overset, \underbrace and \overbrace from a LaTeX expression,
- * keeping the annotated term, and returns the notes that were attached.
+ * Removes \underset, \overset, and \stackrel from a LaTeX expression into notes.
+ * Meaningful \underbrace and \overbrace stay inline by default (`keepBraces: true`)
+ * while empty or self-duplicate braces are unwrapped; set `keepBraces: false` to
+ * extract non-condition braces as notes too.
  */
-export function extractAnnotations(tex: string): { tex: string; notes: Annotation[] } {
+export function extractAnnotations(
+  tex: string,
+  opts: { keepBraces?: boolean } = {},
+): { tex: string; notes: Annotation[] } {
+  const keepBraces = opts.keepBraces !== false;
   const notes: Annotation[] = [];
   let s = tex;
   const cmd = /\\(underset|overset|stackrel|underbrace|overbrace)\s*\{/g;
@@ -170,33 +179,55 @@ export function extractAnnotations(tex: string): { tex: string; notes: Annotatio
     let target: string;
     let label = '';
     let end = end1;
+    let lOpen = -1;
+    let lEnd = -1;
     if (m[1] === 'underbrace' || m[1] === 'overbrace') {
       target = first;
       const after = s.slice(end1).match(/^\s*[_^]\s*\{/);
       if (after) {
-        const open2 = end1 + after[0].length - 1;
-        const end2 = groupEnd(s, open2);
-        if (end2 > 0) {
-          label = s.slice(open2 + 1, end2 - 1);
-          end = end2;
+        lOpen = end1 + after[0].length - 1;
+        lEnd = groupEnd(s, lOpen);
+        if (lEnd > 0) {
+          label = s.slice(lOpen + 1, lEnd - 1);
+          end = lEnd;
         }
       }
-    } else {
-      // \underset{LABEL}{term}, \overset{LABEL}{term}, \stackrel{LABEL}{term}
-      const after = s.slice(end1).match(/^\s*\{/);
-      if (!after) break;
-      const open2 = end1 + after[0].length - 1;
-      const end2 = groupEnd(s, open2);
-      if (end2 < 0) break;
-      label = first;
-      target = s.slice(open2 + 1, end2 - 1);
-      end = end2;
-    }
-    const clean = cleanLabel(label);
-    if (clean && isInlineConditionBrace(m[1], clean)) {
-      searchFrom = m.index + m[0].length;
+      const clean = cleanLabel(label);
+      if (!clean || normTex(target) === normTex(clean)) {
+        s = s.slice(0, m.index) + target + s.slice(end);
+        searchFrom = m.index;
+        continue;
+      }
+      if (keepBraces || isInlineConditionBrace(m[1], clean)) {
+        if (
+          lOpen >= 0 &&
+          lEnd > lOpen &&
+          !/\\(?:text|textrm|mbox|mathrm|substack|begin)\b/.test(label) &&
+          hasLabelWords(label)
+        ) {
+          const normalized = labelToLatexText(label);
+          if (normalized && normalized !== label) {
+            s = s.slice(0, lOpen + 1) + normalized + s.slice(lEnd - 1);
+          }
+        }
+        searchFrom = m.index + m[0].length;
+        continue;
+      }
+      notes.push({ target: target.trim(), label: clean });
+      s = s.slice(0, m.index) + target + s.slice(end);
+      searchFrom = m.index;
       continue;
     }
+    // \underset{LABEL}{term}, \overset{LABEL}{term}, \stackrel{LABEL}{term}
+    const after = s.slice(end1).match(/^\s*\{/);
+    if (!after) break;
+    const open2 = end1 + after[0].length - 1;
+    const end2 = groupEnd(s, open2);
+    if (end2 < 0) break;
+    label = first;
+    target = s.slice(open2 + 1, end2 - 1);
+    end = end2;
+    const clean = cleanLabel(label);
     if (clean) notes.push({ target: target.trim(), label: clean });
     s = s.slice(0, m.index) + target + s.slice(end);
     searchFrom = m.index;
@@ -775,6 +806,13 @@ export function sourceUnits(source: string): { start: number; end: number }[] {
     } else if (/^\s*\[\[\s*columns\s*\]\]\s*$/i.test(line)) {
       const closeAt = lines.findIndex((l, k) => k > i && /^\s*\[\[\s*\/columns\s*\]\]\s*$/i.test(l));
       if (closeAt > i) end = closeAt;
+    } else if (
+      line.includes('|') &&
+      i + 1 < lines.length &&
+      /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i + 1])
+    ) {
+      end = i + 1;
+      while (end + 1 < lines.length && lines[end + 1].trim() && lines[end + 1].includes('|')) end++;
     }
     units.push({ start: i, end });
     i = end;

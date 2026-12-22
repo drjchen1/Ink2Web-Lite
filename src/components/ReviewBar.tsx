@@ -7,6 +7,7 @@ interface Props {
   onIndex: (next: number) => void;
   onOpen: (item: ReviewItem) => void;
   onResolveRedraw?: (item: ReviewItem, action: 'ok' | FigureShow) => void;
+  onRemoveFigure?: (item: ReviewItem) => void;
   onDismiss?: (item: ReviewItem) => void;
   onDismissAll?: () => void;
 }
@@ -15,12 +16,13 @@ interface Props {
  * Guided "Inbox-Zero" Review Queue bar shown across converted pages when anything
  * needs a quick human check (illegible spots, LaTeX warnings, crops, or redraws).
  */
-export function ReviewBar({ items, index, onIndex, onOpen, onResolveRedraw, onDismiss, onDismissAll }: Props) {
+export function ReviewBar({ items, index, onIndex, onOpen, onResolveRedraw, onRemoveFigure, onDismiss, onDismissAll }: Props) {
   if (!items.length) return null;
   const i = Math.max(0, Math.min(items.length - 1, index));
   const cur = items[i];
   const canStep = items.length > 1;
   const hasInlineRedrawResolve = cur.kind === 'redraw-check' && cur.figure !== undefined && Boolean(onResolveRedraw);
+  const canRemoveAutoFigure = Boolean(cur.autoDetected && cur.figure !== undefined && onRemoveFigure);
 
   return (
     <div className="review-bar" role="region" aria-label="Review queue">
@@ -50,6 +52,15 @@ export function ReviewBar({ items, index, onIndex, onOpen, onResolveRedraw, onDi
         <button type="button" onClick={() => onOpen(cur)}>
           Open
         </button>
+        {canRemoveAutoFigure && onRemoveFigure && (
+          <button
+            type="button"
+            onClick={() => onRemoveFigure(cur)}
+            title="Remove this auto-detected figure and keep only the transcribed text"
+          >
+            Remove figure
+          </button>
+        )}
         {onDismiss && !hasInlineRedrawResolve && (
           <button type="button" onClick={() => onDismiss(cur)} title="Dismiss this item">
             Dismiss

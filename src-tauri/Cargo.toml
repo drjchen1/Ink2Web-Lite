@@ -1,6 +1,6 @@
 [package]
 name = "ink2web-lite"
-version = "3.6.0"
+version = "3.6.1"
 description = "Handwritten math notes to accessible MathJax HTML and exact SVG figures."
 edition = "2021"
 

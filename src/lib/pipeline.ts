@@ -13,9 +13,9 @@ import { REDRAW_V2_SYSTEM, buildRedrawV2Prompt, runRedrawV2Conversation } from '
 export type { RedrawOutcome };
 import { browserRaster } from './images.ts';
 import type { RasterBackend } from './raster.ts';
-import { DESCRIBE_USER, LOCATE_SCHEMA, REREAD_USER, TRANSCRIBE_SYSTEM, locatePrompt, transcribePrompt } from './prompts.ts';
+import { DESCRIBE_USER, LOCATE_SCHEMA, REREAD_USER, TRANSCRIBE_SYSTEM, isNoneVeto, locatePrompt, transcribePrompt } from './prompts.ts';
 import { analyzeLayout, defaultLayout, detectTwoColumns, matchFigures, splitDenseBands } from './layout.ts';
-import { besideUnitCount, placeByPosition, renumber, type Placed } from './placement.ts';
+import { besideUnitCount, isLikelyBoxedEquationRegion, placeByPosition, pruneFigures, renumber, type Placed } from './placement.ts';
 import { detectRows, figureRows, fitWidths } from './figureRows.ts';
 import { cleanLightOnOcrOutput, cleanModelOutput, cleanReread, extractFigures, isLooping, parseBoxes, removeMarkers, stripThinkingTraces, trimRepetition } from './transcript.ts';
 
@@ -230,8 +230,20 @@ export async function convertPage(
 
   let nextId = descriptions.length + 1;
   for (const j of extra) {
-    const alt = describePass || autoRedraw ? '' : await shortAlt(regions[j]);
-    drafts.push({ id: nextId++, box: regions[j], alt, needsReview: true, autoDetected: true, placed: true });
+    const box = regions[j];
+    const boxedMatch = descriptions.length === 0 && isLikelyBoxedEquationRegion(box, source, layout.lines);
+    if (lightOn) {
+      if (boxedMatch) continue;
+      drafts.push({ id: nextId++, box, alt: 'Hand-drawn figure', needsReview: true, autoDetected: true, placed: true });
+      continue;
+    }
+    if (!describePass) {
+      const alt = await shortAlt(box);
+      if (isNoneVeto(alt) || (!alt && boxedMatch)) continue;
+      drafts.push({ id: nextId++, box, alt, needsReview: true, autoDetected: true, placed: true });
+    } else {
+      drafts.push({ id: nextId++, box, alt: '', needsReview: true, autoDetected: true, placed: true });
+    }
   }
 
   // Detected figures go where they are on the page; model-only figures keep the model's spot.
@@ -241,9 +253,10 @@ export async function convertPage(
   // Detected drawings level with each other on the page sit side by side (2.2.3).
   const rowsFound = detectRows(source, toPlace);
   source = rowsFound.source;
-  const { source: numbered, map } = renumber(source);
+  const { source: initialNumbered, map } = renumber(source);
+  let numbered = initialNumbered;
 
-  const figures: Figure[] = [];
+  let figures: Figure[] = [];
   for (const d of drafts) {
     const id = map.get(d.id);
     if (id === undefined) continue;
@@ -268,14 +281,24 @@ export async function convertPage(
   }
   // Larger models (3.2): a short title (its plain form is the alt text) and a detailed description per figure.
   if (describePass) {
+    const vetoed: number[] = [];
     for (const f of figures) {
       try {
-        const d = await describeFigure(page.image, numbered, f, settings, thinking, signal, env);
-        if (d) Object.assign(f, describedPatch(d));
+        const d = await describeFigure(page.image, numbered, f, settings, thinking, signal, env, Boolean(f.autoDetected));
+        if (f.autoDetected && (d?.notAFigure || (!d && descriptions.length === 0 && isLikelyBoxedEquationRegion(f.box, numbered, layout.lines)))) {
+          vetoed.push(f.id);
+        } else if (d && !d.notAFigure) {
+          Object.assign(f, describedPatch(d));
+        }
       } catch (e) {
         if ((e as Error).name === 'AbortError') throw e;
         // Keep the transcription's description; the user can ask again from the figure panel.
       }
+    }
+    if (vetoed.length) {
+      const pruned = pruneFigures(numbered, figures, vetoed);
+      numbered = pruned.source;
+      figures = pruned.figures;
     }
   }
   // Auto-redraw (3.2.2): attempt clean SVG redraw from the notes for mathematical figures.
@@ -311,8 +334,18 @@ export async function convertPage(
     }
   }
   // A detected drawing neither redrawn nor described still gets a one-sentence alt text.
+  const vetoedFallback: number[] = [];
   for (const f of figures) {
-    if (!f.alt.trim() && f.redraw?.show !== 'redrawn') f.alt = await shortAlt(f.box);
+    if (!f.alt.trim() && f.redraw?.show !== 'redrawn') {
+      const alt = await shortAlt(f.box);
+      if (f.autoDetected && isNoneVeto(alt)) vetoedFallback.push(f.id);
+      else if (!isNoneVeto(alt)) f.alt = alt;
+    }
+  }
+  if (vetoedFallback.length) {
+    const pruned = pruneFigures(numbered, figures, vetoedFallback);
+    numbered = pruned.source;
+    figures = pruned.figures;
   }
   return { source: numbered, figures: figures.sort((a, b) => a.id - b.id) };
 }
@@ -446,6 +479,7 @@ export async function describeFigure(
   thinking: boolean,
   signal: AbortSignal,
   env?: PipelineEnv,
+  allowVeto = false,
 ): Promise<FigureDescription | null> {
   if (isLightOnOcrModel(settings.model)) return null;
   const raster = env?.raster ?? browserRaster;
@@ -459,7 +493,7 @@ export async function describeFigure(
     options: { temperature: 0, num_ctx: settings.numCtx, num_predict: 700 },
     messages: [
       { role: 'system', content: DESCRIBE_SYSTEM },
-      { role: 'user', content: describePrompt(notesAround(source, fig.id)), images: [await raster.regionImage(image, fig.box, settings.enhance)] },
+      { role: 'user', content: describePrompt(notesAround(source, fig.id), allowVeto), images: [await raster.regionImage(image, fig.box, settings.enhance)] },
     ],
   });
   return parseDescription(answer);

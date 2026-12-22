@@ -1508,7 +1508,7 @@ dependencies = [
 
 [[package]]
 name = "ink2web-lite"
-version = "3.6.0"
+version = "3.6.1"
 dependencies = [
  "axum",
  "reqwest 0.12.28",

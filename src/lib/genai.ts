@@ -1,5 +1,6 @@
 import type { ModelInfo } from '../types.ts';
-import { OllamaError, type ChatRequest } from './ollama.ts';
+import { OllamaError, type ChatRequest, type ModelErrorCode } from './ollama.ts';
+import { isDesktop } from './desktop.ts';
 
 /**
  * Purdue GenAI Studio client (3.0): the same two jobs as ollama.ts (list models, stream
@@ -39,8 +40,8 @@ const sleep = (ms: number, signal?: AbortSignal) =>
     );
   });
 
-/** A readable message from an error response. */
-async function errorText(res: Response): Promise<string> {
+/** A readable message and error code from an error response. */
+async function errorInfo(res: Response): Promise<{ message: string; code: ModelErrorCode }> {
   let detail = '';
   try {
     const body = (await res.json()) as { detail?: unknown; error?: { message?: string } | string; message?: string };
@@ -49,10 +50,32 @@ async function errorText(res: Response): Promise<string> {
   } catch {
     /* body not JSON */
   }
-  if (res.status === 401 || res.status === 403)
-    return 'GenAI Studio refused the API key. Put a valid key in .env.local (GENAI_API_KEY=…) and restart npm run dev.';
-  if (res.status === 429) return 'GenAI Studio is rate-limiting requests. Wait a minute and try again.';
-  return `GenAI Studio error ${res.status}${detail ? `: ${detail}` : ''}`;
+  if (res.status === 401 || res.status === 403) {
+    return {
+      code: 'auth',
+      message: isDesktop()
+        ? 'GenAI Studio needs a valid API key. Paste your key in Model and settings (saved to .env.local in the app config folder).'
+        : 'GenAI Studio refused the API key. Put a valid key in .env.local (GENAI_API_KEY=…) and restart the app server.',
+    };
+  }
+  if (res.status === 429) {
+    return {
+      code: 'rate_limit',
+      message: 'GenAI Studio is rate-limiting requests. Wait a minute and try again.',
+    };
+  }
+  if (res.status >= 502 && res.status <= 504) {
+    return {
+      code: 'unreachable',
+      message: isDesktop()
+        ? 'Cannot reach Purdue GenAI Studio. Check your internet connection and try again.'
+        : 'Cannot reach GenAI Studio through the app’s server. Check your internet connection and try again.',
+    };
+  }
+  return {
+    code: 'http',
+    message: `GenAI Studio error ${res.status}${detail ? `: ${detail}` : ''}`,
+  };
 }
 
 /**
@@ -66,11 +89,19 @@ async function request(url: string, init: RequestInit, onWait?: (seconds: number
       res = await fetch(url, init);
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
-      throw new GenAIError('Cannot reach GenAI Studio through the app’s server. Is npm run dev running, and are you online?');
+      throw new GenAIError(
+        isDesktop()
+          ? 'Cannot reach Purdue GenAI Studio. Check your internet connection and try again.'
+          : 'Cannot reach GenAI Studio through the app’s server. Is the server running, and are you online?',
+        'unreachable',
+      );
     }
     if (res.ok) return res;
     const retryable = res.status === 429 || (res.status >= 502 && res.status <= 504);
-    if (!retryable || attempt + 1 >= tries) throw new GenAIError(await errorText(res));
+    if (!retryable || attempt + 1 >= tries) {
+      const info = await errorInfo(res);
+      throw new GenAIError(info.message, info.code);
+    }
     const wait = retryDelay(res.headers.get('retry-after'), attempt);
     onWait?.(Math.round(wait / 1000));
     await sleep(wait, init.signal ?? undefined);

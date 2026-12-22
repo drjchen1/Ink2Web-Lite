@@ -1,7 +1,25 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Box, Figure, FigureShow, ModelInfo, Page, PageStatus, Settings } from './types.ts';
-import { PROVIDERS, asProvider, listModels, pickModel, unloadModel } from './lib/model.ts';
-import { collectReviewItems, dismissAllPageIssues, dismissPageIssue, type PageIssue, type ReviewItem } from './lib/editing.ts';
+import {
+  OllamaError,
+  PROVIDERS,
+  asProvider,
+  classifySetupState,
+  listModels,
+  pickModel,
+  unloadModel,
+  type ModelErrorCode,
+} from './lib/model.ts';
+import { getDesktopConfig, isDesktop, setGenaiApiKeyDesktop, type DesktopConfig } from './lib/desktop.ts';
+import { SetupGuide } from './components/SetupGuide.tsx';
+import {
+  collectReviewItems,
+  dismissAllPageIssues,
+  dismissPageIssue,
+  removeFigureFromPage,
+  type PageIssue,
+  type ReviewItem,
+} from './lib/editing.ts';
 import { ACCEPT, cropFigure, loadFile, rotatePageBlob } from './lib/images.ts';
 import { rotateBox90 } from './lib/raster.ts';
 import { convertPage, describeFigure, redrawFigure, rereadRegion } from './lib/pipeline.ts';
@@ -130,7 +148,11 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelError, setModelError] = useState('');
+  const [modelErrorCode, setModelErrorCode] = useState<ModelErrorCode | undefined>(undefined);
   const [loadingModels, setLoadingModels] = useState(false);
+  const desktop = useMemo(() => isDesktop(), []);
+  const [desktopConfig, setDesktopConfig] = useState<DesktopConfig | null>(null);
+  const [pullingModel, setPullingModel] = useState(false);
 
   const [pages, dispatch] = useReducer(reducer, []);
   const [running, setRunning] = useState(false);
@@ -406,29 +428,57 @@ export default function App() {
 
   /** Only the latest model list counts (switching provider while one loads). */
   const modelsRequest = useRef(0);
+  const lastFocusCheckRef = useRef(0);
+
+  useEffect(() => {
+    if (!desktop) return;
+    getDesktopConfig()
+      .then((cfg) => setDesktopConfig(cfg))
+      .catch(() => undefined);
+  }, [desktop]);
+
   const refreshModels = useCallback(async () => {
     const n = ++modelsRequest.current;
     const s = settingsRef.current;
     setLoadingModels(true);
     setModelError('');
+    setModelErrorCode(undefined);
     try {
       const list = await listModels(s);
       if (n !== modelsRequest.current) return;
       setModels(list);
-      if (!list.length)
+      if (!list.length) {
         setModelError(
-          s.provider === 'genai' ? 'GenAI Studio returned no models for this API key.' : 'Ollama is running but has no models. Pull a vision model first.',
+          s.provider === 'genai'
+            ? 'GenAI Studio returned no models for this API key.'
+            : 'Ollama is running but has no models. Pull a vision model first.',
         );
+        if (s.provider === 'genai') setModelErrorCode('auth');
+      }
       const current = settingsRef.current.model;
       if (!list.some((m) => m.name === current)) patchSettings({ model: pickModel(list) });
     } catch (e) {
       if (n !== modelsRequest.current) return;
       setModels([]);
       setModelError((e as Error).message);
+      setModelErrorCode(e instanceof OllamaError ? e.code : undefined);
     } finally {
       if (n === modelsRequest.current) setLoadingModels(false);
     }
   }, [patchSettings]);
+
+  const saveGenaiKey = useCallback(
+    async (key: string) => {
+      const hasKey = await setGenaiApiKeyDesktop(key);
+      setDesktopConfig((prev) =>
+        prev
+          ? { ...prev, hasGenaiKey: hasKey }
+          : { hasGenaiKey: hasKey, genaiUrl: 'https://genai.rcac.purdue.edu', ollamaHost: 'http://127.0.0.1:11434', configPath: '' },
+      );
+      await refreshModels();
+    },
+    [refreshModels],
+  );
 
   useEffect(() => {
     const t = setTimeout(refreshModels, 300);
@@ -680,6 +730,28 @@ export default function App() {
   const reviewOnly = pages.length > 0 && done.length === pages.length && !running && rawModelProblem;
   const modelProblem = rawModelProblem && !reviewOnly;
   const canConvert = !!settings.model && !modelError && model?.vision !== false;
+  const setupState = classifySetupState({
+    provider: settings.provider,
+    models,
+    selectedModel: settings.model,
+    modelError,
+    modelErrorCode,
+    loadingModels,
+    genaiHasKey: desktopConfig?.hasGenaiKey ?? null,
+  });
+
+  useEffect(() => {
+    const onFocus = () => {
+      if (setupState === 'ready' || setupState === 'loading' || loadingModels || running || pullingModel) return;
+      const now = Date.now();
+      if (now - lastFocusCheckRef.current < 2000) return;
+      lastFocusCheckRef.current = now;
+      void refreshModels();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [setupState, loadingModels, running, pullingModel, refreshModels]);
+
   const reviewItems = useMemo(() => collectReviewItems(pages), [pages]);
 
   useEffect(() => {
@@ -835,6 +907,18 @@ export default function App() {
     onUpdate(item.pageId, patch);
     setStatus('Dismissed 1 item.');
     if (reviewItems.length <= 1) requestAnimationFrame(() => mainRef.current?.focus());
+  };
+
+  const removeReviewFigure = (item: ReviewItem) => {
+    const targetPage = pagesRef.current.find((p) => p.id === item.pageId);
+    if (!targetPage || item.figure === undefined) return;
+    const patch = removeFigureFromPage(targetPage, item.figure);
+    onUpdate(item.pageId, patch);
+    if (focusFigure?.pageId === item.pageId && focusFigure.id === item.figure) setFocusFigure(null);
+    setStatus(`Removed Figure ${item.figure}.`);
+    if (reviewItems.every((r) => r.pageId === item.pageId && r.figure === item.figure)) {
+      requestAnimationFrame(() => mainRef.current?.focus());
+    }
   };
 
   const dismissAllReviewItems = () => {
@@ -1126,6 +1210,7 @@ export default function App() {
               onIndex={setReviewIdx}
               onOpen={openReviewItem}
               onResolveRedraw={resolveReviewRedraw}
+              onRemoveFigure={removeReviewFigure}
               onDismiss={dismissReviewItem}
               onDismissAll={dismissAllReviewItems}
             />
@@ -1187,13 +1272,21 @@ export default function App() {
                   <strong>Export</strong> one accessible HTML file. Your work is saved in this browser as you go.
                 </li>
               </ol>
-              {modelProblem && (
-                <p className="warn">
-                  {modelError || (settings.model ? 'The selected model can’t read images.' : 'No model selected yet.')}{' '}
-                  <button type="button" className="link" onClick={() => setSettingsOpen(true)}>
-                    Open model settings
-                  </button>
-                </p>
+              {modelProblem && setupState !== 'loading' && (
+                <SetupGuide
+                  setupState={setupState}
+                  provider={settings.provider}
+                  settings={settings}
+                  modelError={modelError}
+                  loadingModels={loadingModels}
+                  desktop={desktop}
+                  desktopConfig={desktopConfig}
+                  onRefresh={() => void refreshModels()}
+                  onSwitchProvider={(p) => patchSettings({ provider: p, model: settings.lastModels[p] ?? '' })}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  onSaveGenaiKey={saveGenaiKey}
+                  onPullStateChange={setPullingModel}
+                />
               )}
               <p className="status" role="status" aria-live="polite">
                 {loadingFiles || status}
@@ -1244,10 +1337,14 @@ export default function App() {
           settings={settings}
           models={models}
           modelError={modelError}
+          modelErrorCode={modelErrorCode}
           loadingModels={loadingModels}
           disabled={running}
+          desktop={desktop}
+          desktopConfig={desktopConfig}
           onChange={patchSettings}
           onRefresh={refreshModels}
+          onSaveGenaiKey={saveGenaiKey}
           customPrompt={customPrompt}
           onCustomPrompt={setCustomPrompt}
           promptLibrary={promptLib}

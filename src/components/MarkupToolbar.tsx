@@ -14,6 +14,8 @@ const BUTTONS: { mark: Mark; text: string; title: string }[] = [
   { mark: 'math', text: '$x$', title: 'Inline math (⌘/Ctrl+M): wrap the selection in $…$' },
   { mark: 'display', text: '$$', title: 'Equation on its own line (⌘/Ctrl+Shift+M): $$…$$' },
   { mark: 'note', text: 'Note', title: 'Arrow or brace note: select the term first, then type what the note says' },
+  { mark: 'underbrace', text: '⏟ Brace', title: 'Underbrace with label: select a term first, then type the label under it' },
+  { mark: 'arrow-note', text: '← Note', title: 'Inline arrow comment inside an equation (← text)' },
   { mark: 'box', text: 'Box', title: 'Box around a formula or result (⌘/Ctrl+B)' },
   { mark: 'callout', text: 'Callout', title: 'Highlighted callout card ([[box: Title]]…[[/box]])' },
   { mark: 'columns', text: 'Columns', title: 'Two side-by-side columns ([[columns]]…[[next]]…[[/columns]])' },

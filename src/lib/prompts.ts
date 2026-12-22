@@ -44,12 +44,14 @@ Most important: EVERY piece of math is LaTeX inside $...$ or $$...$$ ONLY (never
 Other rules:
 1. Copy everything exactly as written, top to bottom: keep the author's wording (spelling mistakes included) and exact notation ($y'$, $\\dot{x}$, $\\vec{x}$, subscripts $x_n$ vs powers $x^n$, telling $t$/$+$, $1$/$l$, $u$/$v$ apart). Never solve, invent text, or fix mistakes.
 2. Sentences are plain text lines, never inside $...$ or \\text{}. Titles or underlined headings: ## . Keep bulleted (- ) or numbered (1. ) lists, and pipe tables (| a | b |) only when a real grid table is drawn. Leave a blank line between separate ideas.
-3. Arrows and braces that attach a note to part of an equation: write the equation WITHOUT the arrow or brace. Then, on the next lines, one line per arrow or brace:
-   [[note: term | note]]
-   "term" is the exact part of the equation the arrow or brace points at, in LaTeX. "note" is what the author wrote at the other end, copied exactly (words, or LaTeX if it is math). A transition arrow between steps ("so" / "implies") is \\Rightarrow inside the equation, not a [[note:]].
-   - An arrow from "frequency" pointing at ω: [[note: \\omega | frequency]]
-   - A brace under cos(-δ) with cos(δ) written under it: [[note: \\cos(-\\delta) | \\cos(\\delta)]]
-   - A note in a different ink color: [[note red: term | note]]
+3. Braces and arrows inside/beside equations:
+   - Brace under or over part of an equation: write it directly in the equation as \\underbrace{term}_{\\text{note}} or \\overbrace{term}^{\\text{note}} (keep math in the label outside \\text{...}, e.g. \\underbrace{e^{-sa}}_{\\to 0 \\text{ if } s > 0}).
+   - Arrow with a comment at the right end of an equation line: write it inline at the end of the equation as \\quad \\leftarrow\\ \\text{comment} (or \\quad \\color{red}{\\leftarrow\\ \\text{comment}} if in another ink color).
+   - Arrow pointing to a specific symbol or term inside an equation: write the equation WITHOUT the arrow, then on the next lines write:
+     [[note: term | note]]
+     "term" is the exact part of the equation the arrow points at, in LaTeX. "note" is what the author wrote at the other end, copied exactly (words, or LaTeX if it is math). A transition arrow between steps ("so" / "implies") is \\Rightarrow inside the equation, not a [[note:]].
+     - An arrow from "frequency" pointing at ω: [[note: \\omega | frequency]]
+     - A note in a different ink color: [[note red: term | note]]
 4. Copy these only where the author drew them: a box around a formula or result: \\boxed{...}. A column of dots for skipped steps: its own line $$\\vdots$$
 5. Underlined words: <u>words</u>. Words in a different ink color: [[red: words]] (or green, orange, purple, blue); math in a different ink color: \\color{red}{...} inside the math.
 6. Every drawing (graph, diagram, sketch) gets its own line, without transcribing the drawing: [[FIGURE: one plain-words sentence naming the drawing type, axes or labels, and curve or shape]] (no LaTeX or quotes inside).
@@ -104,12 +106,13 @@ Text and layout
 7. Underlined words: <u>words</u>. Words in a different ink color: [[red: words]] (or green, orange, purple, blue). Math in a different ink color: \\color{red}{...} inside the math.
 
 Arrow and brace notes
-When an arrow or brace attaches a note to part of an equation, write the equation WITHOUT the arrow or brace. Then, on the lines right after it, one line per arrow or brace:
-[[note: term | note]]
-"term" is the exact part of the equation the arrow or brace points at, in LaTeX, written exactly as it appears in the equation. "note" is what the author wrote at the other end, copied exactly (words, or LaTeX if it is math).
-- An arrow from the word "frequency" pointing at ω: [[note: \\omega | frequency]]
-- A brace under cos(-δ) with cos(δ) written under it: [[note: \\cos(-\\delta) | \\cos(\\delta)]]
-- A note in a different ink color: [[note red: term | note]]
+- When a brace sits under or over part of an equation, write it directly in the equation as \\underbrace{term}_{\\text{note}} or \\overbrace{term}^{\\text{note}} (keep math in the label outside \\text{...}, e.g. \\underbrace{e^{-sa}}_{\\to 0 \\text{ if } s > 0}).
+- When an arrow with a comment sits at the right end of an equation line, write it inline at the end of the equation as \\quad \\leftarrow\\ \\text{comment} (or \\quad \\color{red}{\\leftarrow\\ \\text{comment}} if in another ink color).
+- When an arrow points to a specific symbol or term inside an equation, write the equation WITHOUT the arrow. Then, on the lines right after it, one line per arrow:
+  [[note: term | note]]
+  "term" is the exact part of the equation the arrow points at, in LaTeX, written exactly as it appears in the equation. "note" is what the author wrote at the other end, copied exactly (words, or LaTeX if it is math).
+  - An arrow from the word "frequency" pointing at ω: [[note: \\omega | frequency]]
+  - A note in a different ink color: [[note red: term | note]]
 
 Drawings
 Every drawing (graph, diagram, sketch, number line, phase portrait) gets its own line, without transcribing the drawing: [[FIGURE: description]]
@@ -197,7 +200,7 @@ export function promptSizeHint(id: BuiltinPromptId, sizeGB: number | undefined):
 export const REREAD_USER = `Transcribe only the handwriting visible in this cropped image into Markdown with LaTeX math (no code fences, no HTML tags like <br> or <table>).
 Copy exactly what is visible. Do not solve, explain, correct, complete, or infer anything outside the crop.
 Every piece of math must be LaTeX inside $...$ or $$...$$ ONLY (never \\(...\\) or \\[...\\]). Use \\frac{a}{b}, \\begin{aligned}, \\begin{cases}, \\begin{bmatrix}/\\begin{pmatrix}, \\vec{x}, and backslash commands (\\sin, \\cos, \\ln, \\sqrt, \\le, \\to, \\infty) as written.
-Keep underlined words (<u>words</u>), colored prose ([[red: words]]), colored math (\\color{red}{...}), and arrow/brace notes ([[note: term | note]]) where drawn.
+Keep underlined words (<u>words</u>), colored prose ([[red: words]]), colored math (\\color{red}{...}), underbraces/overbraces (\\underbrace{...}_{\\text{...}}), inline end-of-line arrows (\\quad \\leftarrow\\ \\text{...}), and arrow notes ([[note: term | note]]) where drawn.
 Preserve line breaks and wording. Write [illegible] for anything you cannot read. Skip crossed-out work.
 Do not create a FIGURE description. If the crop includes part of a drawing, transcribe only the writing that replaces the selected block.
 Output only the transcription.`;
@@ -239,9 +242,19 @@ export const LOCATE_SCHEMA = {
 };
 
 /** Alt text for a drawing found by the ink detector. */
-export const DESCRIBE_USER = `This image is a hand-drawn figure cut from a page of math notes.
-Describe it in one short plain-words sentence (under 30 words) for a blind student: what kind of drawing it is, what it shows, and the labels written on it.
-No LaTeX, no quotation marks, no "Alt text:" prefix. Output only the sentence.`;
+export const DESCRIBE_USER = `This image is a crop from a page of handwritten math notes.
+If it is NOT a drawing, graph, diagram, or sketch (for example, it is only a boxed formula, underlined heading, table, or block of text), reply with the single word NONE.
+Otherwise describe it in one short plain-words sentence (under 30 words) for a blind student: what kind of drawing it is, what it shows, and the labels written on it.
+No LaTeX, no quotation marks, no "Alt text:" prefix. Output only NONE or the sentence.`;
+
+/** True when a figure-description answer vetoes an auto-detected crop as not a real drawing. */
+export function isNoneVeto(text: string): boolean {
+  const cleaned = text
+    .replace(/^["“'\s]+|["”'\s.]+$/g, '')
+    .trim()
+    .toLowerCase();
+  return cleaned === 'none' || cleaned === 'not a figure' || cleaned === 'not a drawing';
+}
 
 /* ---------------------------------------------------------------------------------
  * Custom prompt (1.9.5): checks that an edited prompt still asks for the formats

@@ -90,3 +90,61 @@ export function besideUnitCount(source: string, fig: Placed, lines: TextLine[]):
   }
   return best;
 }
+
+const BOXED_SYNTAX = /\\boxed\s*\{|\[\[box:/i;
+
+/**
+ * Cross-checks a wide auto-detected ink region against `\boxed{...}` / `[[box:...]]`
+ * blocks in the transcription so boxed formulas missed by ink geometry aren't kept as figures.
+ */
+export function isLikelyBoxedEquationRegion(box: Box, source: string, lines: TextLine[]): boolean {
+  if (!BOXED_SYNTAX.test(source)) return false;
+  if (box.w < 0.3 || box.h > 0.35 || box.w / Math.max(0.01, box.h) < 2.2) return false;
+  const all = source.split('\n');
+  const units = sourceUnits(source).map((u) => all.slice(u.start, u.end + 1).join('\n'));
+  const boxedWeights: number[] = [];
+  let totalW = 0;
+  for (const u of units) {
+    if (MARKER_LINE.test(u)) continue;
+    const w = Math.max(1, textWeight(u));
+    if (BOXED_SYNTAX.test(u)) boxedWeights.push(totalW + w / 2);
+    totalW += w;
+  }
+  if (!boxedWeights.length || !totalW) return false;
+  const topY = lines.length ? lines[0].y : 0.05;
+  const botY = lines.length ? Math.max(topY + 0.1, lines[lines.length - 1].y) : 0.95;
+  const boxCenterY = box.y + box.h / 2;
+  return boxedWeights.some((bw) => {
+    const estY = topY + (bw / totalW) * (botY - topY);
+    return Math.abs(boxCenterY - estY) <= 0.18;
+  });
+}
+
+/**
+ * Drops figures in `removeIds`, strips their `[[FIGURE N]]` markers, clears stale
+ * `besidePrevious` on former row partners, and renumbers the remaining figures 1..n.
+ */
+export function pruneFigures<T extends { id: number; besidePrevious?: boolean }>(
+  source: string,
+  figures: T[],
+  removeIds: number[],
+): { source: string; figures: T[] } {
+  if (!removeIds.length) return { source, figures };
+  const drop = new Set(removeIds);
+  const order = [...source.matchAll(/\[\[\s*FIGURE\s+(\d+)\s*\]\]/gi)].map((m) => Number(m[1]));
+  const clearBeside = new Set<number>();
+  for (let i = 1; i < order.length; i++) {
+    if (drop.has(order[i - 1]) && !drop.has(order[i])) clearBeside.add(order[i]);
+  }
+  const stripped = removeMarkers(source, removeIds);
+  const { source: nextSource, map } = renumber(stripped);
+  const nextFigures = figures
+    .filter((f) => !drop.has(f.id) && map.has(f.id))
+    .map((f) => ({
+      ...f,
+      id: map.get(f.id)!,
+      ...(clearBeside.has(f.id) && f.besidePrevious ? { besidePrevious: false } : {}),
+    }))
+    .sort((a, b) => a.id - b.id);
+  return { source: nextSource, figures: nextFigures };
+}
