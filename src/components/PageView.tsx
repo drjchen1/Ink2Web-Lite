@@ -74,6 +74,8 @@ interface Props {
   onRedraw: (page: Page, fig: Figure, signal: AbortSignal) => Promise<RedrawOutcome>;
   /** Asks the model for a figure's title and detailed description (3.2). */
   onDescribe: (page: Page, fig: Figure, signal: AbortSignal) => Promise<FigureDescription | null>;
+  /** Reports MathJax render error count for this page. */
+  onMathErrors?: (pageId: string, count: number) => void;
 }
 
 /** The text block open for editing in place. */
@@ -126,9 +128,15 @@ export const PageView = memo(function PageView(props: Props) {
     onReread,
     onRedraw,
     onDescribe,
+    onMathErrors,
   } = props;
-  const pageNo = index + 1;
   const [tab, setTab] = useState<'preview' | 'edit'>('preview');
+  const mathErrParts = useRef<{ before: number; after: number }>({ before: 0, after: 0 });
+  const reportMathPart = (part: 'before' | 'after', n: number) => {
+    mathErrParts.current[part] = n;
+    onMathErrors?.(page.id, mathErrParts.current.before + mathErrParts.current.after);
+  };
+  const pageNo = index + 1;
   /** The figure whose panel is open (its crop box is editable on the image). */
   const [active, setActive] = useState<number | null>(null);
   const [focusAlt, setFocusAlt] = useState(false);
@@ -987,7 +995,7 @@ export const PageView = memo(function PageView(props: Props) {
                       }}
                     />
                   </div>
-                  <Preview html={plainHtml} label={`Preview of page ${pageNo}`} />
+                  <Preview html={plainHtml} label={`Preview of page ${pageNo}`} onMathErrors={(n) => onMathErrors?.(page.id, n)} />
                 </>
               ) : (
                 <>
@@ -998,6 +1006,7 @@ export const PageView = memo(function PageView(props: Props) {
                       label={`Page ${pageNo}, before the part being edited`}
                       onBlock={openBlock}
                       onHoverBlock={(i) => setHoverBlock(i)}
+                      onMathErrors={(n) => reportMathPart('before', n)}
                     />
                   )}
                   {openInPlace}
@@ -1007,6 +1016,7 @@ export const PageView = memo(function PageView(props: Props) {
                       label={splitAt === null ? `Page ${pageNo}` : `Page ${pageNo}, after the part being edited`}
                       onBlock={(i) => openBlock(splitAt !== null ? splitAt + 1 + i : i)}
                       onHoverBlock={(i) => setHoverBlock(i === null ? null : splitAt !== null ? splitAt + 1 + i : i)}
+                      onMathErrors={(n) => reportMathPart('after', n)}
                     />
                   )}
                 </>

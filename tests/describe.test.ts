@@ -109,7 +109,7 @@ const page = (id: string, source: string, figures: Figure[] = []): Page => ({
 });
 const pages = [page('a', '## Fundamental Theorem of Calculus\nIf $f$ is continuous\n\n[[FIGURE 1]]\n', [fig({ description: 'D.' })]), page('b', 'the area is $3.19$')];
 let doc = buildDocument(pages, { title: 'FTC', titleFromFileName: true, lang: 'en', pageMarkers: true, look: 'cards', sourceFile: 'FTC.pdf' });
-assert(doc.includes('<main id="main" class="doc-stream">'));
+assert(doc.includes('<main id="main" class="doc-stream" tabindex="-1">'));
 assert.equal((doc.match(/<section class="doc-page"/g) ?? []).length, 2, 'one card per page');
 assert(doc.includes('<section class="doc-page" id="page-1" aria-label="Page 1 of 2">'));
 assert(doc.includes('<span class="page-badge">Page 2 of 2</span>'));
@@ -132,7 +132,7 @@ doc = buildDocument(pages, { title: 'T', lang: 'en', pageMarkers: true, look: 'c
 assert(doc.includes('href="Lesson%2021.pdf"'));
 // Classic is unchanged by default.
 doc = buildDocument(pages, { title: 'T', lang: 'en', pageMarkers: true });
-assert(!doc.includes('class="doc-page"') && doc.includes('<main id="main">'));
+assert(!doc.includes('class="doc-page"') && doc.includes('<main id="main" tabindex="-1">'));
 
 /* ---------------- 3.2.1: math in the caption bar ---------------- */
 // The screenshot case: the figure pass's title, shown with its math rendered.

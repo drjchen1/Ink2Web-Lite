@@ -1,13 +1,31 @@
 import { useEffect, useState } from 'react';
 import type { Page } from '../types.ts';
 import { pageIssues, type PageIssue } from '../lib/editing.ts';
+import type { A11yReport } from '../lib/a11yAudit.ts';
 import type { ExportFormat } from '../lib/exportFormats.ts';
 import type { ExportLook } from '../lib/exportHtml.ts';
+
+const LANGUAGES: { code: string; label: string }[] = [
+  { code: 'en', label: 'English (en)' },
+  { code: 'es', label: 'Spanish (es)' },
+  { code: 'fr', label: 'French (fr)' },
+  { code: 'de', label: 'German (de)' },
+  { code: 'zh', label: 'Chinese (zh)' },
+  { code: 'ja', label: 'Japanese (ja)' },
+  { code: 'ko', label: 'Korean (ko)' },
+  { code: 'pt', label: 'Portuguese (pt)' },
+  { code: 'it', label: 'Italian (it)' },
+  { code: 'ar', label: 'Arabic (ar)' },
+];
 
 interface Props {
   pages: Page[];
   /** The title will be replaced by the first heading in the notes (it's the file name). */
   titleFromHeading: boolean;
+  lang: string;
+  onLang: (lang: string) => void;
+  a11yReport?: A11yReport;
+  onOpenScoreCard?: () => void;
   format: ExportFormat;
   onFormat: (format: ExportFormat) => void;
   pageMarkers: boolean;
@@ -47,7 +65,7 @@ const DOWNLOAD_LABEL: Record<ExportFormat, string> = {
 
 /** The export step (2.1): a checklist of what still needs a look, then Download / Copy. */
 export function ExportPanel(props: Props) {
-  const { pages, titleFromHeading, format, onFormat, pageMarkers, onPageMarkers, onDownload, onCopyLms, onGoTo } = props;
+  const { pages, titleFromHeading, lang, onLang, a11yReport, onOpenScoreCard, format, onFormat, pageMarkers, onPageMarkers, onDownload, onCopyLms, onGoTo } = props;
   const { look, onLook, sourceFile, linkSource, onLinkSource, offlineMath, onOfflineMath, exporting } = props;
   const { dismissedCount = 0, onDismissIssue, onRestoreDismissed } = props;
   const [copied, setCopied] = useState(false);
@@ -81,6 +99,22 @@ export function ExportPanel(props: Props) {
       </p>
 
       <h3>Before you export</h3>
+      {a11yReport && a11yReport.auditedPages > 0 && (
+        <div className={`a11y-export-summary grade-${a11yReport.grade}`}>
+          <div>
+            <strong>WCAG 2.2 AA Score Card: {a11yReport.score}/100</strong>
+            <div className="hint">
+              {a11yReport.label} · {a11yReport.counts.errors} blocker{a11yReport.counts.errors === 1 ? '' : 's'},{' '}
+              {a11yReport.counts.warnings} warning{a11yReport.counts.warnings === 1 ? '' : 's'}
+            </div>
+          </div>
+          {onOpenScoreCard && (
+            <button type="button" onClick={onOpenScoreCard}>
+              Open Score Card
+            </button>
+          )}
+        </div>
+      )}
       {items.length ? (
         <ul className="checklist">
           {items.map(({ page, n, issue }, k) => (
@@ -157,6 +191,17 @@ export function ExportPanel(props: Props) {
       )}
 
       <div className="checks">
+        <label className="export-lang">
+          Document language:{' '}
+          <select value={lang} onChange={(e) => onLang(e.target.value)} aria-label="Document language">
+            {LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.label}
+              </option>
+            ))}
+            {!LANGUAGES.some((l) => l.code === lang) && <option value={lang}>{lang}</option>}
+          </select>
+        </label>
         <label>
           <input type="checkbox" checked={pageMarkers} onChange={(e) => onPageMarkers(e.target.checked)} />{' '}
           {format === 'html' && look === 'cards'

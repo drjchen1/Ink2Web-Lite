@@ -14,10 +14,10 @@ export const SIZE = { w: 480, h: 320 };
 const M = { l: 46, r: 22, t: 18, b: 34 };
 /** Width / height of the plotting area: windows with this ratio have equal scales. */
 export const PLOT_ASPECT = (SIZE.w - M.l - M.r) / (SIZE.h - M.t - M.b);
-export const COLORS = ['#4338ca', '#b91c1c', '#009E73', '#D55E00', '#CC79A7', '#56B4E9'];
-export const GRAY = '#6b6b6b';
+export const COLORS = ['#4338ca', '#b91c1c', '#007355', '#b44c00', '#8f2d6c', '#0369a1'];
+export const GRAY = '#595959';
 const INK = '#1a1a1a';
-const FIELD = '#8c8c8c';
+const FIELD = '#595959';
 const FONT = `font-family="'Times New Roman', Times, serif"`;
 
 export interface PlotCurve {
@@ -359,7 +359,7 @@ export function renderPlot(plot: Plot, opts: SvgOptions): string {
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE.w} ${SIZE.h}" width="${SIZE.w}" height="${SIZE.h}" ` +
-    `role="img" aria-labelledby="${id}-title ${id}-desc" class="redraw">` +
+    `role="img" aria-labelledby="${id}-title" aria-describedby="${id}-desc" class="redraw">` +
     `<title id="${id}-title">${esc(opts.title)}</title><desc id="${id}-desc">${esc(opts.desc)}</desc>` +
     parts.join('') +
     `</svg>`

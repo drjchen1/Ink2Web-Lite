@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ModelInfo, Page, Settings } from '../src/types.ts';
 import { CLI_HELP, parseCliArgs, type CliOptions } from '../src/lib/cliArgs.ts';
+import { auditAccessibility, formatA11yReportMarkdown, formatA11ySummaryText } from '../src/lib/a11yAudit.ts';
 import { buildDocument, fileSlug, looksLikeFileName, type ExportOptions } from '../src/lib/exportHtml.ts';
 import { buildLatexDocument, buildLmsHtmlSnippet, buildMarkdownDocument } from '../src/lib/exportFormats.ts';
 import { pageIssues } from '../src/lib/editing.ts';
@@ -72,7 +73,7 @@ async function resolveModel(
   return { name: chosen, thinking: info?.thinking ?? false };
 }
 
-async function writeCliExports(outStem: string, done: Page[], opts: CliOptions, exportOpts: ExportOptions): Promise<void> {
+async function writeCliExports(outStem: string, done: Page[], opts: CliOptions, exportOpts: ExportOptions): Promise<number> {
   if (!opts.noHtml) {
     let html = buildDocument(done, exportOpts);
     if (opts.offline) {
@@ -95,6 +96,21 @@ async function writeCliExports(outStem: string, done: Page[], opts: CliOptions, 
     await fs.writeFile(`${outStem}.lms.html`, buildLmsHtmlSnippet(done, exportOpts), 'utf8');
     console.log(`  → Wrote ${outStem}.lms.html`);
   }
+  const report = auditAccessibility(done, {
+    title: exportOpts.title,
+    titleFromFileName: exportOpts.titleFromFileName,
+    lang: exportOpts.lang,
+    look: exportOpts.look,
+    format: opts.noHtml && opts.lms ? 'lms' : 'html',
+    pageMarkers: exportOpts.pageMarkers,
+  });
+  console.log(`\n${formatA11ySummaryText(report)}`);
+  if (opts.a11yReport) {
+    await fs.writeFile(`${outStem}.a11y.md`, formatA11yReportMarkdown(report, exportOpts.title), 'utf8');
+    await fs.writeFile(`${outStem}.a11y.json`, JSON.stringify(report, null, 2), 'utf8');
+    console.log(`  → Wrote ${outStem}.a11y.md and ${outStem}.a11y.json`);
+  }
+  return report.counts.errors;
 }
 
 async function main() {
@@ -138,6 +154,7 @@ async function main() {
   const env = { raster: nodeRaster, apiKey, genaiUrl };
 
   let totalIssues = 0;
+  let totalA11yBlockers = 0;
 
   try {
     for (const inputPath of opts.inputs) {
@@ -161,10 +178,10 @@ async function main() {
           console.log(`Wrote ${baseOut}.ink2web.json`);
           continue;
         }
-        await writeCliExports(baseOut, done, opts, {
+        totalA11yBlockers += await writeCliExports(baseOut, done, opts, {
           title,
           titleFromFileName: !opts.title && session.titleAuto,
-          lang: 'en',
+          lang: opts.lang !== 'en' ? opts.lang : (session.lang || 'en'),
           pageMarkers: session.pageMarkers,
           look: opts.look,
         });
@@ -226,16 +243,16 @@ async function main() {
       const outStem = path.join(outDir, slugBase);
 
       if (!opts.htmlOnly) {
-        const json = await projectToJson({ title: defaultTitle, titleAuto, pageMarkers: true }, pages);
+        const json = await projectToJson({ title: defaultTitle, titleAuto, pageMarkers: true, lang: opts.lang }, pages);
         await fs.writeFile(`${outStem}.ink2web.json`, json, 'utf8');
         console.log(`  → Saved ${outStem}.ink2web.json (open in Web UI for quick touch-up)`);
       }
 
       if (!opts.jsonOnly) {
-        await writeCliExports(outStem, pages, opts, {
+        totalA11yBlockers += await writeCliExports(outStem, pages, opts, {
           title: defaultTitle,
           titleFromFileName: titleAuto,
-          lang: 'en',
+          lang: opts.lang,
           pageMarkers: true,
           look: opts.look,
           sourceFile: opts.look === 'cards' ? rawName : undefined,
@@ -245,6 +262,10 @@ async function main() {
 
     if (totalIssues > 0) {
       console.log(`\nNote: ${totalIssues} flagged item(s) across converted pages. Open the .ink2web.json file in Ink2Web Lite to review them.`);
+    }
+    if (opts.strictA11y && totalA11yBlockers > 0) {
+      console.error(`\nStrict accessibility check failed: ${totalA11yBlockers} WCAG 2.2 AA blocker(s) remain.`);
+      process.exitCode = 2;
     }
   } finally {
     if (needsModel && opts.provider === 'ollama' && !opts.keepLoaded && resolvedModel.name) {

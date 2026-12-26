@@ -13,6 +13,9 @@ export interface CliOptions {
   look: ExportLook;
   outDir: string;
   title: string;
+  lang: string;
+  a11yReport: boolean;
+  strictA11y: boolean;
   offline: boolean;
   jsonOnly: boolean;
   htmlOnly: boolean;
@@ -48,6 +51,9 @@ Options:
   --look <style>            cards (default) or classic
   --out <dir>               Output directory (default: same folder as each input file)
   --title <text>            Override document title (default: first heading or file name)
+  --lang <code>             Document language BCP-47 tag (default: en)
+  --a11y-report             Write WCAG 2.2 AA Score Card reports (<slug>.a11y.md + .a11y.json)
+  --strict-a11y             Exit with code 2 if any WCAG 2.2 AA blocker remains
   --offline                 Pre-render MathJax offline SVG/MathML into the exported HTML
   --json-only               Write only <slug>.ink2web.json (for Review UI touch-up)
   --html-only               Write only HTML/format exports (skip .ink2web.json)
@@ -81,6 +87,9 @@ export function parseCliArgs(argv: string[]): CliOptions {
     look: 'cards',
     outDir: '',
     title: '',
+    lang: 'en',
+    a11yReport: false,
+    strictA11y: false,
     offline: false,
     jsonOnly: false,
     htmlOnly: false,
@@ -117,6 +126,10 @@ export function parseCliArgs(argv: string[]): CliOptions {
       use8gb = true;
     } else if (a === '--offline') {
       opts.offline = true;
+    } else if (a === '--a11y-report') {
+      opts.a11yReport = true;
+    } else if (a === '--strict-a11y') {
+      opts.strictA11y = true;
     } else if (a === '--json-only') {
       opts.jsonOnly = true;
     } else if (a === '--html-only') {
@@ -175,6 +188,9 @@ export function parseCliArgs(argv: string[]): CliOptions {
       i++;
     } else if (a === '--title') {
       opts.title = take(i, a);
+      i++;
+    } else if (a === '--lang') {
+      opts.lang = take(i, a).trim() || 'en';
       i++;
     } else if (a === '--ollama-url') {
       opts.ollamaUrl = take(i, a);

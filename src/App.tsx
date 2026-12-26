@@ -56,6 +56,9 @@ import { PageList } from './components/PageList.tsx';
 import { Dialog } from './components/Dialog.tsx';
 import { ExportPanel } from './components/ExportPanel.tsx';
 import { ReviewBar } from './components/ReviewBar.tsx';
+import { A11yScoreBar, A11yScoreDialogContent } from './components/A11yScoreCard.tsx';
+import { auditAccessibility, formatA11yReportMarkdown, type A11yFinding } from './lib/a11yAudit.ts';
+import { applyAllDeterministicFixes, applyDeterministicFix, applyModelFixProposal, proposeModelFix, type ModelFixProposal } from './lib/a11yFix.ts';
 
 /* ---------------- settings ---------------- */
 
@@ -166,6 +169,8 @@ export default function App() {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [a11yOpen, setA11yOpen] = useState(false);
+  const [mathErrorsByPage, setMathErrorsByPage] = useState<Record<string, number>>({});
   /** Open a figure's panel or text block editor when its page shows (from checklist or Review bar). */
   const [focusFigure, setFocusFigure] = useState<{ pageId: string; id: number; n: number } | null>(null);
   const [focusBlockReq, setFocusBlockReq] = useState<{ pageId: string; id: number; n: number } | null>(null);
@@ -177,6 +182,7 @@ export default function App() {
   /** True while the title is the file name (until the user types their own). */
   const [titleAuto, setTitleAuto] = useState(true);
   const [pageMarkers, setPageMarkers] = useState(true);
+  const [lang, setLang] = useState('en');
   /** Export look (3.2) & format, remembered in this browser. */
   const [exportLook, setExportLook] = useState<ExportLook>(() => (localStorage.getItem(LOOK_KEY) === 'classic' ? 'classic' : 'cards'));
   useEffect(() => localStorage.setItem(LOOK_KEY, exportLook), [exportLook]);
@@ -297,6 +303,8 @@ export default function App() {
     setTitle(s.title);
     setTitleAuto(s.titleAuto);
     setPageMarkers(s.pageMarkers);
+    setLang(s.lang || 'en');
+    setMathErrorsByPage({});
     setTabConflict(null);
   }, []);
 
@@ -376,7 +384,7 @@ export default function App() {
           await clearSession();
           setSaveNote('');
         } else {
-          const at = await saveSession({ title, titleAuto, pageMarkers }, pages);
+          const at = await saveSession({ title, titleAuto, pageMarkers, lang }, pages);
           notifyTabSave(at);
           setSaveNote(`Saved in this browser at ${timeOf(at)}.`);
         }
@@ -387,13 +395,13 @@ export default function App() {
       }
     }, AUTOSAVE_DELAY);
     return () => clearTimeout(t);
-  }, [autosaveOn, pages, title, titleAuto, pageMarkers]);
+  }, [autosaveOn, pages, title, titleAuto, pageMarkers, lang]);
 
   /* ---------- project files ---------- */
 
   const saveProject = async () => {
     try {
-      const json = await projectToJson({ title, titleAuto, pageMarkers }, pagesRef.current);
+      const json = await projectToJson({ title, titleAuto, pageMarkers, lang }, pagesRef.current);
       const saved = await saveTextFile(json, projectFileName(title), 'application/json');
       if (saved) setStatus(`Saved project “${projectFileName(title)}”.`);
     } catch (e) {
@@ -716,6 +724,8 @@ export default function App() {
     setCurrentId(null);
     setTitle('');
     setTitleAuto(true);
+    setLang('en');
+    setMathErrorsByPage({});
     setTabConflict(null);
     setStatus('');
   };
@@ -753,6 +763,24 @@ export default function App() {
   }, [setupState, loadingModels, running, pullingModel, refreshModels]);
 
   const reviewItems = useMemo(() => collectReviewItems(pages), [pages]);
+
+  const a11yReport = useMemo(
+    () =>
+      auditAccessibility(pages, {
+        title,
+        titleFromFileName: titleAuto,
+        lang,
+        look: exportLook,
+        format: exportFormat,
+        pageMarkers,
+        mathErrorsByPage,
+      }),
+    [pages, title, titleAuto, lang, exportLook, exportFormat, pageMarkers, mathErrorsByPage],
+  );
+
+  const onPageMathErrors = useCallback((pageId: string, count: number) => {
+    setMathErrorsByPage((prev) => ((prev[pageId] ?? 0) === count ? prev : { ...prev, [pageId]: count }));
+  }, []);
 
   useEffect(() => {
     if (reviewIdx >= reviewItems.length && reviewItems.length > 0) setReviewIdx(reviewItems.length - 1);
@@ -798,7 +826,7 @@ export default function App() {
   const exportOpts = () => ({
     title,
     titleFromFileName: titleAuto,
-    lang: 'en',
+    lang: lang || 'en',
     pageMarkers,
     look: exportLook,
     sourceFile: linkSource && sourceFile ? sourceFile : undefined,
@@ -879,9 +907,76 @@ export default function App() {
 
   const goTo = (pageId: string, figure?: number, block?: number) => {
     setExportOpen(false);
+    setA11yOpen(false);
     setCurrentId(pageId);
     if (figure !== undefined) setFocusFigure({ pageId, id: figure, n: Date.now() });
     else if (block !== undefined) setFocusBlockReq({ pageId, id: block, n: Date.now() });
+  };
+
+  const applyA11yAutoFix = (finding: A11yFinding) => {
+    const res = applyDeterministicFix(pagesRef.current, title, finding);
+    if (!res.changed) return;
+    res.pages.forEach((np, idx) => {
+      const old = pagesRef.current[idx];
+      if (old && (np.source !== old.source || np.figures !== old.figures)) {
+        onUpdate(np.id, { source: np.source, figures: np.figures });
+      }
+    });
+    if (res.title !== title) {
+      setTitle(res.title);
+      setTitleAuto(false);
+    }
+    setStatus(res.summary);
+  };
+
+  const applyAllA11yAutoFixes = () => {
+    const res = applyAllDeterministicFixes(pagesRef.current, title, a11yReport.findings);
+    if (!res.applied) return;
+    res.pages.forEach((np, idx) => {
+      const old = pagesRef.current[idx];
+      if (old && (np.source !== old.source || np.figures !== old.figures)) {
+        onUpdate(np.id, { source: np.source, figures: np.figures });
+      }
+    });
+    if (res.title !== title) {
+      setTitle(res.title);
+      setTitleAuto(false);
+    }
+    setStatus(`Applied ${res.applied} accessibility fix${res.applied === 1 ? '' : 'es'}.`);
+  };
+
+  const handleProposeModelFix = async (finding: A11yFinding, signal: AbortSignal): Promise<ModelFixProposal | null> => {
+    const s = settingsRef.current;
+    if (!s.model) throw new Error('Choose a model first.');
+    if (runningRef.current) throw new Error('Wait for the conversion to finish first.');
+    const thinking = modelsRef.current.find((m) => m.name === s.model)?.thinking ?? false;
+    setRereading((n) => n + 1);
+    try {
+      return await proposeModelFix(pagesRef.current, finding, s, thinking, signal);
+    } finally {
+      setRereading((n) => n - 1);
+    }
+  };
+
+  const handleAcceptModelFix = (proposal: ModelFixProposal) => {
+    const res = applyModelFixProposal(pagesRef.current, title, proposal);
+    res.pages.forEach((np, idx) => {
+      const old = pagesRef.current[idx];
+      if (old && (np.source !== old.source || np.figures !== old.figures)) {
+        onUpdate(np.id, { source: np.source, figures: np.figures });
+      }
+    });
+    if (res.title !== title) {
+      setTitle(res.title);
+      if (res.titleAuto === false) setTitleAuto(false);
+    }
+    setStatus('Applied model accessibility fix.');
+  };
+
+  const downloadA11yReport = () => {
+    const md = formatA11yReportMarkdown(a11yReport, title);
+    void saveTextFile(md, `${fileSlug(title)}.a11y.md`, 'text/markdown;charset=utf-8');
+    setStatus('Downloaded WCAG 2.2 AA Score Card report.');
   };
 
   const openReviewItem = (item: ReviewItem) => {
@@ -1204,16 +1299,19 @@ export default function App() {
             </p>
           )}
           {pages.length > 0 && !running && (
-            <ReviewBar
-              items={reviewItems}
-              index={reviewIdx}
-              onIndex={setReviewIdx}
-              onOpen={openReviewItem}
-              onResolveRedraw={resolveReviewRedraw}
-              onRemoveFigure={removeReviewFigure}
-              onDismiss={dismissReviewItem}
-              onDismissAll={dismissAllReviewItems}
-            />
+            <>
+              <A11yScoreBar report={a11yReport} onOpen={() => setA11yOpen(true)} onApplyAllAuto={applyAllA11yAutoFixes} />
+              <ReviewBar
+                items={reviewItems}
+                index={reviewIdx}
+                onIndex={setReviewIdx}
+                onOpen={openReviewItem}
+                onResolveRedraw={resolveReviewRedraw}
+                onRemoveFigure={removeReviewFigure}
+                onDismiss={dismissReviewItem}
+                onDismissAll={dismissAllReviewItems}
+              />
+            </>
           )}
           {current ? (
             <PageView
@@ -1237,6 +1335,7 @@ export default function App() {
               onReread={onReread}
               onRedraw={onRedraw}
               onDescribe={onDescribe}
+              onMathErrors={onPageMathErrors}
             />
           ) : (
             <section className="welcome" aria-labelledby="welcome-h">
@@ -1356,6 +1455,13 @@ export default function App() {
         <ExportPanel
           pages={pages}
           titleFromHeading={useHeading}
+          lang={lang}
+          onLang={setLang}
+          a11yReport={a11yReport}
+          onOpenScoreCard={() => {
+            setExportOpen(false);
+            setA11yOpen(true);
+          }}
           format={exportFormat}
           onFormat={setExportFormat}
           pageMarkers={pageMarkers}
@@ -1374,6 +1480,27 @@ export default function App() {
           dismissedCount={dismissedCount}
           onDismissIssue={dismissExportIssue}
           onRestoreDismissed={restoreDismissedIssues}
+        />
+      </Dialog>
+
+      <Dialog open={a11yOpen} onClose={() => setA11yOpen(false)} title="Accessibility Score Card (WCAG 2.2 AA)" id="a11y" wide>
+        <A11yScoreDialogContent
+          report={a11yReport}
+          currentPageId={current?.id ?? null}
+          canUseModel={canConvert && !running && rereading === 0}
+          modelBlockedReason={
+            running
+              ? 'Wait for conversion to finish.'
+              : rereading > 0
+                ? 'Wait for the current model job to finish.'
+                : 'Configure a vision model in Model & Settings to enable model-assisted fixes.'
+          }
+          onJumpTo={goTo}
+          onApplyAutoFix={applyA11yAutoFix}
+          onApplyAllAuto={applyAllA11yAutoFixes}
+          onProposeModelFix={handleProposeModelFix}
+          onAcceptModelFix={handleAcceptModelFix}
+          onDownloadReport={downloadA11yReport}
         />
       </Dialog>
     </div>

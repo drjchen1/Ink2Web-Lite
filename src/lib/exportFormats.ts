@@ -523,10 +523,21 @@ function applyLmsInlineStyles(raw: string): string {
   out = stylePlainTag(out, 'blockquote', 'border-left:4px solid #4338ca;background:#f8fafc;padding:.75rem 1.1rem;margin:1rem 0;');
   out = styleTagByClass(out, 'strong', 'ul', 'font-weight:600;text-decoration:underline;');
   out = styleTagByClass(out, 'span', 'ink', 'font-style:italic;');
+  out = styleTagByClass(
+    out,
+    'span',
+    'sr-only',
+    'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;',
+  );
   for (const [name, hex] of Object.entries(INK_COLORS)) {
     out = styleTagByClass(out, 'span', `ink-${name}`, `color:${hex};`);
   }
   return out;
+}
+
+/** Demotes headings by 1 level (h1->h2 ... h5->h6) so LMS snippets never duplicate the LMS page h1. */
+function demoteLmsHeadings(html: string): string {
+  return html.replace(/<(\/?)h([1-5])(\b[^>]*)>/gi, (_, slash: string, lvl: string, rest: string) => `<${slash}h${Number(lvl) + 1}${rest}>`);
 }
 
 /**
@@ -540,6 +551,6 @@ export function buildLmsHtmlSnippet(inputPages: Page[], opts: ExportOptions): st
   const full = buildCardsDocument(inputPages, { ...opts, sourceFile: undefined });
   const m = full.match(/<main[^>]*>([\s\S]*?)<\/main>/i);
   const inner = (m ? m[1] : inputPages.map((p, i) => pageHtml(p, i + 1, { lastHeading: 1 } as RenderContext, 'cards')).join('\n')).trim();
-  const styled = applyLmsInlineStyles(inner);
+  const styled = applyLmsInlineStyles(demoteLmsHeadings(inner));
   return `<div style="max-width:52rem;margin:0 auto;color:#0f172a;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;line-height:1.7;">\n${styled}\n</div>\n`;
 }

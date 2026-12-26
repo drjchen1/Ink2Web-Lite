@@ -16,7 +16,7 @@ import { measureAndRenderMath } from './mathSvg.ts';
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const INK = '#0f172a';
-const FIELD = '#8c8c8c';
+const FIELD = '#595959';
 
 interface Box2 {
   x0: number;
@@ -346,7 +346,7 @@ function render2dPlotSvg(ev: EvaluatedPlot, id: string, title: string, desc: str
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ` +
-    `role="img" aria-labelledby="${id}-title ${id}-desc" class="redraw">` +
+    `role="img" aria-labelledby="${id}-title" aria-describedby="${id}-desc" class="redraw">` +
     `<title id="${id}-title">${esc(title)}</title><desc id="${id}-desc">${esc(desc)}</desc>` +
     parts.join('') +
     `</svg>`
@@ -430,7 +430,7 @@ function render1dSvg(ev: EvaluatedPlot, id: string, title: string, desc: string)
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ` +
-    `role="img" aria-labelledby="${id}-title ${id}-desc" class="redraw">` +
+    `role="img" aria-labelledby="${id}-title" aria-describedby="${id}-desc" class="redraw">` +
     `<title id="${id}-title">${esc(title)}</title><desc id="${id}-desc">${esc(desc)}</desc>` +
     parts.join('') +
     `</svg>`
@@ -510,7 +510,7 @@ function renderDiagramSvg(ev: EvaluatedDiagram, id: string, title: string, desc:
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ` +
-    `role="img" aria-labelledby="${id}-title ${id}-desc" class="redraw">` +
+    `role="img" aria-labelledby="${id}-title" aria-describedby="${id}-desc" class="redraw">` +
     `<title id="${id}-title">${esc(title)}</title><desc id="${id}-desc">${esc(desc)}</desc>` +
     parts.join('') +
     `</svg>`

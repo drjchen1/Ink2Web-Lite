@@ -8,12 +8,16 @@ interface Props {
   onBlock?: (index: number) => void;
   /** Called when hovering over a clickable block (powers scan spotlight). */
   onHoverBlock?: (index: number | null) => void;
+  /** Reports the count of MathJax render errors (`merror`) for the rendered preview. */
+  onMathErrors?: (count: number) => void;
 }
 
 /** Renders generated HTML and typesets it. Reports MathJax parse errors. */
-export function Preview({ html, label, onBlock, onHoverBlock }: Props) {
+export function Preview({ html, label, onBlock, onHoverBlock, onMathErrors }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [errors, setErrors] = useState(0);
+  const onMathErrorsRef = useRef(onMathErrors);
+  onMathErrorsRef.current = onMathErrors;
 
   useEffect(() => {
     const el = ref.current;
@@ -22,8 +26,16 @@ export function Preview({ html, label, onBlock, onHoverBlock }: Props) {
     el.innerHTML = html;
     let live = true;
     typeset(el)
-      .then((n) => live && setErrors(n))
-      .catch(() => live && setErrors(0));
+      .then((n) => {
+        if (!live) return;
+        setErrors(n);
+        onMathErrorsRef.current?.(n);
+      })
+      .catch(() => {
+        if (!live) return;
+        setErrors(0);
+        onMathErrorsRef.current?.(0);
+      });
     return () => {
       live = false;
     };

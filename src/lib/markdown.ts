@@ -24,6 +24,24 @@ import { groupEnd } from './transcript.ts';
 export interface RenderContext {
   /** Last heading level emitted (1 = document title). Shared across pages so levels never skip. */
   lastHeading: number;
+  /** Minimum markdown '#' depth in the document (default 1) so multi-page `##` headings stay `<h2>`. */
+  headingBase?: number;
+  /** Counters to disambiguate unlabeled region landmarks across a document. */
+  tableCount?: number;
+  formulaBoxCount?: number;
+  noteBoxCount?: number;
+}
+
+/** Minimum markdown '#' heading depth across `sources` (returns 1 when none are found). */
+export function minHeadingDepth(sources: string[]): number {
+  let min = Infinity;
+  for (const src of sources) {
+    for (const line of src.replace(/\r\n?/g, '\n').split('\n')) {
+      const m = line.match(/^(#{1,6})\s+\S/);
+      if (m) min = Math.min(min, m[1].length);
+    }
+  }
+  return Number.isFinite(min) ? min : 1;
 }
 
 export interface RenderOptions {
@@ -703,7 +721,13 @@ export function markdownToHtml(md: string, opts: RenderOptions): string {
     if (boxStart) {
       closeBlocks();
       boxDepth++;
-      out.push(`<div class="notebox" role="region" aria-label="${escapeHtml(boxStart[1]?.trim() || 'Highlighted note')}">`);
+      const explicitLabel = boxStart[1]?.trim();
+      let boxLabel = explicitLabel;
+      if (!boxLabel) {
+        ctx.noteBoxCount = (ctx.noteBoxCount ?? 0) + 1;
+        boxLabel = ctx.noteBoxCount === 1 ? 'Highlighted note' : `Highlighted note ${ctx.noteBoxCount}`;
+      }
+      out.push(`<div class="notebox" role="region" aria-label="${escapeHtml(boxLabel)}">`);
       continue;
     }
     if (BOX_END_RE.test(line)) {
@@ -760,15 +784,23 @@ export function markdownToHtml(md: string, opts: RenderOptions): string {
       flushPara();
       // Indented under a list item: keep it inside the item; otherwise it ends the list.
       if (!(lists.length && itemOpen && /^\s+/.test(line))) closeLists();
-      out.push(unwrapped !== null ? `<div class="notebox" role="region" aria-label="Highlighted formula">${block}</div>` : block);
+      let boxWrapOpen = block;
+      if (unwrapped !== null) {
+        ctx.formulaBoxCount = (ctx.formulaBoxCount ?? 0) + 1;
+        const fLabel = ctx.formulaBoxCount === 1 ? 'Highlighted formula' : `Highlighted formula ${ctx.formulaBoxCount}`;
+        boxWrapOpen = `<div class="notebox" role="region" aria-label="${fLabel}">${block}</div>`;
+      }
+      out.push(boxWrapOpen);
       continue;
     }
 
     const h = line.match(HEADING_RE);
     if (h) {
       closeBlocks();
-      // "#" maps to h2 (h1 is the document title); never skip a level going down.
-      const level = Math.min(h[1].length + 1, ctx.lastHeading + 1, 6);
+      // Normalize against headingBase (default 1) so "##" top-level headings across pages map to h2; never skip down.
+      const base = ctx.headingBase ?? 1;
+      const rawLevel = 2 + Math.max(0, h[1].length - base);
+      const level = Math.min(rawLevel, ctx.lastHeading + 1, 6);
       ctx.lastHeading = level;
       out.push(`<h${level}>${inline(h[2])}</h${level}>`);
       continue;
@@ -798,7 +830,9 @@ export function markdownToHtml(md: string, opts: RenderOptions): string {
       for (const cell of [...head, ...rows.flat()]) {
         for (const m of cell.matchAll(PH_RE)) tableMath.add(Number(m[1]));
       }
-      const label = caption ? caption.replace(PH_RE, ' ').replace(/\s+/g, ' ').trim() || 'Table' : 'Table';
+      ctx.tableCount = (ctx.tableCount ?? 0) + 1;
+      const defaultTblLabel = ctx.tableCount === 1 ? 'Table' : `Table ${ctx.tableCount}`;
+      const label = caption ? caption.replace(PH_RE, ' ').replace(/\s+/g, ' ').trim() || defaultTblLabel : defaultTblLabel;
       out.push(
         `<div class="table-wrap" role="region" aria-label="${escapeHtml(label)}" tabindex="0"><table>` +
           (caption ? `<caption>${inline(caption)}</caption>` : '') +

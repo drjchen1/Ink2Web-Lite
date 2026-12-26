@@ -33,6 +33,7 @@ export interface SessionMeta {
   title: string;
   titleAuto: boolean;
   pageMarkers: boolean;
+  lang?: string;
 }
 
 export interface Session extends SessionMeta {
@@ -135,6 +136,7 @@ export function projectFromJson(text: string): Session {
     title: f.title ?? '',
     titleAuto: f.titleAuto ?? true,
     pageMarkers: f.pageMarkers ?? true,
+    ...(typeof f.lang === 'string' && f.lang.trim() ? { lang: f.lang.trim() } : {}),
     savedAt: f.savedAt ?? 0,
     pages: f.pages.map((p) => ({
       id: p.id,
@@ -291,7 +293,14 @@ export async function loadSession(): Promise<Session | null> {
     if (image) pages.push({ ...p, status: restoredStatus(p), image });
   }
   if (!pages.length) return null;
-  return { title: rec.title, titleAuto: rec.titleAuto, pageMarkers: rec.pageMarkers, savedAt: rec.savedAt, pages };
+  return {
+    title: rec.title,
+    titleAuto: rec.titleAuto,
+    pageMarkers: rec.pageMarkers,
+    ...(typeof rec.lang === 'string' && rec.lang.trim() ? { lang: rec.lang.trim() } : {}),
+    savedAt: rec.savedAt,
+    pages,
+  };
 }
 
 /** Deletes the saved active session (preserving images still referenced by recent snapshots). */
@@ -408,7 +417,14 @@ export async function loadRecentSession(id: string): Promise<Session | null> {
     if (image) pages.push({ ...p, status: restoredStatus(p), image });
   }
   if (!pages.length) return null;
-  return { title: rec.title, titleAuto: rec.titleAuto, pageMarkers: rec.pageMarkers, savedAt: rec.savedAt, pages };
+  return {
+    title: rec.title,
+    titleAuto: rec.titleAuto,
+    pageMarkers: rec.pageMarkers,
+    ...(typeof rec.lang === 'string' && rec.lang.trim() ? { lang: rec.lang.trim() } : {}),
+    savedAt: rec.savedAt,
+    pages,
+  };
 }
 
 /* ---------------------------------------------------------------------------------

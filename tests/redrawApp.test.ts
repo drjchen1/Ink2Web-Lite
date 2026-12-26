@@ -109,7 +109,7 @@ assert(figureHtml(fig(), 3).includes('<img src="data:image/png;base64,AAAA" alt=
 // "redrawn": the SVG with ids unique to this figure, and no image.
 let html = figureHtml(fig({ redraw: { spec: graphSpec, show: 'redrawn' } }), 3);
 assert(html.startsWith('<figure id="fig-3-2"') && html.includes('<svg') && !html.includes('<img'));
-assert(html.includes('aria-labelledby="fig-3-2-title fig-3-2-desc"') && html.includes('url(#fig-3-2-clip)'));
+assert(html.includes('aria-labelledby="fig-3-2-title"') && html.includes('aria-describedby="fig-3-2-desc"') && html.includes('url(#fig-3-2-clip)'));
 assert(!html.includes('rdsvg'), 'no placeholder ids left');
 assert(html.includes('<title id="fig-3-2-title">Graph of u(t) = e^(−t/2)·cos(3t)'), 'computed alt text');
 // "both": the SVG, then the original in a collapsed section with its own alt text.

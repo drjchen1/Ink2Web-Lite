@@ -9,7 +9,7 @@ By default, everything runs **locally on your own computer** using a vision mode
 - **Runs on everyday hardware** — works with any Ollama vision model and works best with `qwen3.5:4b-mlx` (Apple Silicon), `qwen3-vl:4b-instruct` (Windows/Linux/Intel Mac), or `glm-ocr` (fast option for simpler documents), with optional support for larger local models or **[Purdue GenAI Studio](#purdue-genai-studio-optional)**.
 - **Human-in-the-loop editing** — Ink2Web Lite prepares a faithful first draft; you inspect beside the original, click any paragraph, equation, or figure to refine it, and export when ready.
 
-Version **3.6.1** · User guide: **[HELP.md](HELP.md)** · Redraw engine reference: **[docs/REDRAW.md](docs/REDRAW.md)** · Training-set tools: **[docs/TRAINSET.md](docs/TRAINSET.md)**
+Version **3.7.0** · User guide: **[HELP.md](HELP.md)** · Redraw engine reference: **[docs/REDRAW.md](docs/REDRAW.md)** · Training-set tools: **[docs/TRAINSET.md](docs/TRAINSET.md)**
 
 ---
 
@@ -159,6 +159,11 @@ If you have access to [Purdue GenAI Studio](https://genai.rcac.purdue.edu), you 
 ---
 
 ## What's New
+
+### 3.7.0
+- **WCAG 2.2 AA Accessibility Score Card & Remediation (`A11yScoreCard`, `a11yAudit.ts`, `a11yFix.ts`):** Adds a deterministic WCAG 2.2 AA auditor shared across the Web UI, desktop app, and CLI, with a Score Card summary bar & dialog, one-click deterministic fixes (alt-text/title cleanup, heading hierarchy normalization, stray markup removal), and reviewable model-assisted fix proposals.
+- **Document language selector & CLI accessibility flags:** Adds a persisted document language setting (`lang`) in the Export panel, `.ink2web.json` projects, and CLI (`--lang`), plus `--a11y-report` (`.a11y.md` / `.a11y.json`) and `--strict-a11y` (exit code 2 on WCAG 2.2 AA blockers).
+- **WCAG AA contrast & ARIA export upgrades:** Darkens redraw SVG colors and field lines (`#595959`, higher-contrast curve palette) for AA contrast, switches SVG accessibility attributes to `aria-labelledby` + `aria-describedby`, and improves semantic HTML/table/LMS export accessibility.
 
 ### 3.6.1
 - **Native `\underbrace` / `\overbrace`, inline arrow comments, and smart commentary notes:** Keeps meaningful braces inline (with automatic balanced multi-line `\substack` wrapping for long brace labels via `mathtools`), transcribes end-of-line annotation arrows as `\quad \leftarrow\ \text{...}`, and adds `⏟ Brace` / `← Note` controls and snippets to `MarkupToolbar`.

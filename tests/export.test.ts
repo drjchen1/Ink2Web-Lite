@@ -35,7 +35,7 @@ assert(html.includes('<h1>My Notes</h1>') && html.includes('<h2>Section</h2>'), 
 html = buildDocument([page('no heading here')], { title: 'IMG_2041', ...opts });
 assert(html.includes('<h1>IMG_2041</h1>'), 'fallback when no heading');
 html = buildDocument([page('# The $\\epsilon$-$\\delta$ definition\nbody')], { title: 'scan', ...opts });
-assert(html.includes('<h1>The \\(\\epsilon\\)-\\(\\delta\\) definition</h1>') && html.includes('<title>The \\epsilon-\\delta definition</title>'));
+assert(html.includes('<h1>The \\(\\epsilon\\)-\\(\\delta\\) definition</h1>') && html.includes('<title>The epsilon-delta definition</title>'));
 
 /* figure layout */
 assert.equal(

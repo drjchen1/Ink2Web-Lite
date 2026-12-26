@@ -1,5 +1,5 @@
 import type { Figure, Page } from '../types.ts';
-import { CLEAR_MARK, INK_COLORS, escapeHtml, inlineMarkdown, markdownToHtml, type RenderContext } from './markdown.ts';
+import { CLEAR_MARK, INK_COLORS, escapeHtml, inlineMarkdown, markdownToHtml, minHeadingDepth, type RenderContext } from './markdown.ts';
 import { MARKER_LINE, sourceUnits } from './transcript.ts';
 import { placeSvg, redrawState, shownAs } from './figureRedraw.ts';
 import { figureRows, rowMembers } from './figureRows.ts';
@@ -13,6 +13,15 @@ const GREEK = 'alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta
 export function plainMath(text: string): string {
   let t = text.replace(/\$+/g, '');
   t = t.replace(/\\(?:color|textcolor)\s*\{[^{}]*\}/g, '');
+  for (let i = 0; i < 2; i++) {
+    t = t
+      .replace(/\\(?:text|textrm|mathrm|mathbf|textbf|textit|mbox|boxed|mathcal)\s*\{([^{}]*)\}/g, '$1')
+      .replace(/\\vec\s*\{([^{}]*)\}/g, 'vector $1')
+      .replace(/\\hat\s*\{([^{}]*)\}/g, '$1 hat')
+      .replace(/\\bar\s*\{([^{}]*)\}/g, '$1 bar')
+      .replace(/\\dot\s*\{([^{}]*)\}/g, '$1 dot')
+      .replace(/\\ddot\s*\{([^{}]*)\}/g, '$1 double dot');
+  }
   // A numerator or denominator of more than one symbol keeps its grouping: (x + 1)/2.
   const part = (p: string) => (/^\s*(\d+(\.\d+)?|[A-Za-z]|\\[a-zA-Z]+)\s*$/.test(p) ? p.trim() : `(${p.trim()})`);
   for (let i = 0; i < 3; i++) t = t.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a: string, b: string) => `${part(a)}/${part(b)}`);
@@ -24,9 +33,19 @@ export function plainMath(text: string): string {
     .replace(/\\(le|leq)\b/g, '≤')
     .replace(/\\(ge|geq)\b/g, '≥')
     .replace(/\\(ne|neq)\b/g, '≠')
+    .replace(/\\pm\b/g, '±')
+    .replace(/\\approx\b/g, '≈')
+    .replace(/\\equiv\b/g, '≡')
     .replace(/\\infty\b/g, 'infinity')
+    .replace(/\\partial\b/g, 'partial ')
     .replace(/\\int\b/g, 'integral')
     .replace(/\\sum\b/g, 'sum')
+    .replace(/\\(to|rightarrow)\b/g, ' to ')
+    .replace(/\\leftarrow\b/g, ' from ')
+    .replace(/\\Rightarrow\b/g, ' implies ')
+    .replace(/\\in\b/g, ' in ')
+    .replace(/\\notin\b/g, ' not in ')
+    .replace(/\\emptyset\b|\\varnothing\b/g, 'empty set')
     .replace(/\\cdot\b|\\times\b/g, '×')
     .replace(new RegExp(`\\\\(${GREEK})\\b`, 'g'), '$1')
     .replace(/\\([a-zA-Z]+)/g, '$1')
@@ -61,14 +80,14 @@ figure.fig.wrap.align-left{float:left;margin:.25rem 1.5rem 1rem 0}
 figure.fig.wrap.align-right{float:right;margin:.25rem 0 1rem 1.5rem}
 figure.fig:not(.wrap),figure.fig.wrap,h1,h2,h3,h4,h5,h6,hr,.page-break,.fig-clear{clear:both}
 figure.fig.wrap~.math-display,figure.fig.wrap~.table-wrap{min-width:min(14rem,100%)}
-@media (max-width:40rem){figure.fig,figure.fig.wrap.align-left,figure.fig.wrap.align-right{float:none;width:min(100%,max(calc(var(--w,100%) * 2),50%));margin:0 auto 1rem}}
+@media (max-width:40rem){figure.fig,figure.fig.wrap.align-left,figure.fig.wrap.align-right,.fig-row figure.fig{float:none;width:100%;margin:0 auto 1rem}}
 .ink{font-style:italic}
 ${Object.entries(INK_COLORS)
   .map(([name, hex]) => `.ink-${name}{color:${hex}}`)
   .join('\n')}
 figure.fig svg.redraw{display:block;width:100%;height:auto;border:1px solid #d0d0d0;border-radius:4px;background:#fff}
 figure.fig details.fig-orig{margin-top:.4rem}
-figure.fig details.fig-orig summary{cursor:pointer;color:#555;font-size:.95rem}
+figure.fig details.fig-orig summary{cursor:pointer;color:#555;font-size:.95rem;min-height:24px;padding:.25rem 0}
 figure.fig details.fig-orig img{margin-top:.4rem}
 .fig-row{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:4%;clear:both;margin:0 0 1rem}
 .fig-row.align-center{justify-content:center}
@@ -76,7 +95,7 @@ figure.fig details.fig-orig img{margin-top:.4rem}
 .fig-row figure.fig{flex:0 0 auto;margin:0 0 .5rem}
 strong.ul{font-weight:600;text-decoration:underline;text-decoration-thickness:.12em;text-underline-offset:.2em}
 figure.fig details.fig-desc{margin-top:.4rem;text-align:left}
-figure.fig details.fig-desc summary{cursor:pointer;font-weight:600;font-size:.9rem}
+figure.fig details.fig-desc summary{cursor:pointer;font-weight:600;font-size:.9rem;min-height:24px;padding:.25rem 0}
 figure.fig .fig-desc-body{font-size:.95rem;line-height:1.55;margin-top:.35rem}
 figure.fig .fig-desc-body p{margin:0 0 .5rem}
 .notebox{border-left:4px solid #4f46e5;background:#f8fafc;padding:1rem 1.25rem;margin:1.25rem 0;border-radius:0 .5rem .5rem 0;border-top:1px solid #d0d0d0;border-right:1px solid #d0d0d0;border-bottom:1px solid #d0d0d0}
@@ -368,8 +387,8 @@ export function resolveTitle(pages: Page[], title: string, fromFileName = false)
   if (!(fromFileName || looksLikeFileName(title)) || !pages.length) return { title, pages };
   const first = pages[0];
   const m =
-    first.source.match(/^\s*#{1,6}\s+(.+?)\s*#*\s*(?:\n|$)/) ??
-    first.source.match(/^\s*(?:\*\*|__)?<u>([^<\n]{2,80})<\/u>(?:\*\*|__)?\s*(?:\n|$)/i);
+    first.source.match(/^[ \t]*#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*(?:\n|$)/) ??
+    first.source.match(/^[ \t]*(?:\*\*|__)?<u>([^<\n]{2,80})<\/u>(?:\*\*|__)?[ \t]*(?:\n|$)/i);
   if (!m) return { title, pages };
   const heading = m[1].replace(/\*\*|__/g, '').trim();
   return { title: heading, pages: [{ ...first, source: first.source.slice(m[0].length) }, ...pages.slice(1)] };
@@ -402,6 +421,7 @@ a{color:var(--accent)}
 .skip-link:focus{left:.5rem;top:.5rem}
 .math-display{overflow-x:auto;overflow-y:hidden;padding:.25rem 0}
 mjx-container[display="true"]{overflow-x:auto;overflow-y:hidden;max-width:100%}
+mjx-container:not([display="true"]){max-width:100%;overflow-x:auto;vertical-align:middle}
 blockquote{border-left:4px solid var(--rule);padding-left:1rem;color:var(--muted)}
 hr{border:0;border-top:1px solid var(--rule);margin:2rem 0}
 .table-wrap{overflow-x:auto}
@@ -411,6 +431,8 @@ th{background:#f3f3f3}
 .page-break{display:flex;align-items:center;gap:.75rem;color:var(--muted);font-size:.9rem;margin:2.5rem 0 1.5rem}
 .page-break::before,.page-break::after{content:"";flex:1;border-top:1px dashed var(--rule)}
 ${FIGURE_CSS}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+@media (forced-colors:active){.notebox,figure.fig,.table-wrap{border:1px solid CanvasText}:focus-visible{outline:2px solid Highlight}}
 @media print{.skip-link,.page-break{display:none}main{max-width:none;padding:0}figure.fig{break-inside:avoid}}
 `;
 
@@ -418,7 +440,7 @@ export function buildDocument(inputPages: Page[], opts: ExportOptions): string {
   if (opts.look === 'cards') return buildCardsDocument(inputPages, opts);
   const resolved = resolveTitle(inputPages, opts.title, opts.titleFromFileName);
   const pages = resolved.pages;
-  const ctx: RenderContext = { lastHeading: 1 };
+  const ctx: RenderContext = { lastHeading: 1, headingBase: minHeadingDepth(pages.map((p) => p.source)) };
   const body = pages
     .map((p, i) => {
       const marker =
@@ -430,11 +452,12 @@ export function buildDocument(inputPages: Page[], opts: ExportOptions): string {
     .join('\n');
 
   // Title may contain inline math, e.g. "# The $\epsilon$-$\delta$ definition".
-  const titleHtml = markdownToHtml(`# ${resolved.title.trim() || 'Notes'}`, { figure: () => '' }).replace(
+  const titleText = resolved.title.trim() || 'Notes';
+  const titleHtml = markdownToHtml(`# ${titleText}`, { figure: () => '' }).replace(
     /^<h2>|<\/h2>$/g,
     '',
   );
-  const title = escapeHtml((resolved.title.trim() || 'Notes').replace(/\$/g, ''));
+  const title = escapeHtml(plainMath(titleText) || 'Notes');
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(opts.lang || 'en')}">
 <head>
@@ -446,7 +469,18 @@ export function buildDocument(inputPages: Page[], opts: ExportOptions): string {
 window.MathJax = {
   loader: { load: ['[tex]/mathtools'] },
   tex: { packages: { '[+]': ['mathtools'] }, inlineMath: [['\\\\(', '\\\\)']], displayMath: [['\\\\[', '\\\\]']] },
-  options: { menuOptions: { settings: { assistiveMml: true } } }
+  options: { menuOptions: { settings: { assistiveMml: true } } },
+  startup: {
+    pageReady: function () {
+      return MathJax.startup.defaultPageReady().then(function () {
+        document.querySelectorAll('mjx-container[display="true"]').forEach(function (el) {
+          el.setAttribute('tabindex', '0');
+          el.setAttribute('role', 'group');
+          el.setAttribute('aria-label', 'Mathematical equation');
+        });
+      });
+    }
+  }
 };
 </script>
 <script defer id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
@@ -454,7 +488,7 @@ window.MathJax = {
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
-<main id="main">
+<main id="main" tabindex="-1">
 <h1>${titleHtml}</h1>
 ${body}
 </main>
@@ -533,7 +567,7 @@ a{color:var(--accent)}
 .page-badge{display:inline-block;font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--bg);padding:.25rem .65rem;border-radius:9999px;border:1px solid var(--line)}
 .doc-header{border-bottom:2px solid var(--line);padding-bottom:1.5rem;margin-bottom:2rem}
 .source-link{margin:.75rem 0 0;font-size:.95rem;font-weight:600}
-.source-link a{text-underline-offset:3px}
+.source-link a{display:inline-block;padding:.2rem 0;min-height:24px;text-underline-offset:3px}
 h1,h2,h3,h4,h5,h6{color:#020617;font-weight:800;line-height:1.3;letter-spacing:-.02em;margin:2rem 0 1rem}
 h1{font-size:2.25rem;margin:0}
 h2{font-size:1.625rem;border-bottom:1px solid var(--line);padding-bottom:.5rem;margin-top:2.5rem}
@@ -543,6 +577,7 @@ li{margin-bottom:.5rem}
 .math-display{margin:1.75rem 0;overflow-x:auto;overflow-y:hidden}
 mjx-container[display="true"]{max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.5rem;border-radius:.5rem}
 mjx-container[display="true"]:focus-visible{background:var(--bg)}
+mjx-container:not([display="true"]){max-width:100%;overflow-x:auto;vertical-align:middle}
 blockquote{border-left:4px solid var(--accent);background:var(--soft);padding:1rem 1.5rem;border-radius:0 .75rem .75rem 0;color:var(--ink)}
 hr{border:0;border-top:1px solid var(--line);margin:2rem 0}
 .table-wrap{overflow-x:auto;border:1px solid var(--line-2);border-radius:.75rem}
@@ -554,12 +589,13 @@ ${FIGURE_CSS}
 .notebox{border-left:4px solid #4f46e5;background:var(--soft);padding:1.25rem 1.75rem;margin:2rem 0;border-radius:0 .75rem .75rem 0;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
 .notebox .math-display{margin:0}
 .side-by-side{margin:1.75rem 0}
-figure.fig{border:1px solid var(--line);border-radius:1rem;overflow:hidden;background:#fff;margin:2rem auto}
-figure.fig img,figure.fig svg.redraw{border:0;border-radius:0}
-figure.fig figcaption{margin:0;padding:.875rem 1.25rem;background:var(--soft);border-top:1px solid var(--line);color:var(--ink-2);font-size:.9rem}
+figure.fig{border:1px solid var(--line);border-radius:1rem;background:#fff;margin:2rem auto}
+figure.fig img,figure.fig svg.redraw{border:0;border-radius:1rem 1rem 0 0}
+figure.fig>img:last-child,figure.fig>svg.redraw:last-child{border-radius:1rem}
+figure.fig figcaption{margin:0;padding:.875rem 1.25rem;background:var(--soft);border-top:1px solid var(--line);border-radius:0 0 1rem 1rem;color:var(--ink-2);font-size:.9rem}
 figure.fig .fig-title{font-weight:700;color:var(--ink)}
 figure.fig .fig-label{color:var(--muted);font-weight:600;margin-right:.25rem}
-figure.fig details.fig-desc summary{color:var(--accent);font-size:.85rem;list-style:none;display:inline-flex;align-items:center;gap:.35rem}
+figure.fig details.fig-desc summary{color:var(--accent);font-size:.85rem;list-style:none;display:inline-flex;align-items:center;gap:.35rem;min-height:24px;padding:.25rem 0}
 figure.fig details.fig-desc summary::-webkit-details-marker{display:none}
 figure.fig details.fig-desc summary::before{content:"▸";display:inline-block;transition:transform .2s ease}
 figure.fig details.fig-desc[open] summary::before{transform:rotate(90deg)}
@@ -568,6 +604,8 @@ figure.fig.wrap.align-left{margin:.25rem 1.5rem 1rem 0}
 figure.fig.wrap.align-right{margin:.25rem 0 1rem 1.5rem}
 .fig-row figure.fig{margin:0 0 .5rem}
 @media (max-width:40rem){.doc-stream{gap:1.5rem}.page-bar{margin-bottom:1.25rem}.doc-header{margin-bottom:1.5rem;padding-bottom:1rem}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+@media (forced-colors:active){.doc-page,.notebox,figure.fig,.table-wrap{border:1px solid CanvasText}:focus-visible{outline:2px solid Highlight}}
 @media print{
 @page{size:letter portrait;margin:1.5cm 1.5cm 2cm}
 html,body{background:#fff!important;padding:0!important;font-size:10.5pt;line-height:1.5}
@@ -590,10 +628,11 @@ const sourceName = (f: string) => f.split(/[\\/]/).pop() ?? f;
 export function buildCardsDocument(inputPages: Page[], opts: ExportOptions): string {
   const resolved = resolveTitle(inputPages, opts.title, opts.titleFromFileName);
   const pages = resolved.pages;
-  const ctx: RenderContext = { lastHeading: 1 };
+  const ctx: RenderContext = { lastHeading: 1, headingBase: minHeadingDepth(pages.map((p) => p.source)) };
   const titleText = resolved.title.trim() || 'Notes';
   const titleHtml = markdownToHtml(`# ${titleText}`, { figure: () => '' }).replace(/^<h2>|<\/h2>$/g, '');
-  const title = escapeHtml(titleText.replace(/\$/g, ''));
+  const plainTitleText = plainMath(titleText) || 'Notes';
+  const title = escapeHtml(plainTitleText);
   const file = opts.sourceFile?.trim();
   const link = file
     ? `<p class="source-link no-print"><a href="${escapeHtml(encodeURI(sourceName(file)))}" target="_blank" rel="noopener">Open the original notes (${escapeHtml(sourceName(file))})<span class="sr-only"> (opens in a new tab)</span></a></p>`
@@ -606,7 +645,7 @@ export function buildCardsDocument(inputPages: Page[], opts: ExportOptions): str
       return `<section class="doc-page" id="page-${i + 1}" aria-label="Page ${i + 1} of ${n}">\n${badge}${header}<article class="math-content">\n${pageHtml(p, i + 1, ctx, 'cards')}\n</article>\n</section>`;
     })
     .join('\n');
-  const meta = { '@context': 'https://schema.org', '@type': 'LearningResource', name: titleText.replace(/\$/g, ''), inLanguage: opts.lang || 'en' };
+  const meta = { '@context': 'https://schema.org', '@type': 'LearningResource', name: plainTitleText, inLanguage: opts.lang || 'en' };
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(opts.lang || 'en')}">
 <head>
@@ -648,7 +687,7 @@ addEventListener('afterprint', function () {
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
-<main id="main" class="doc-stream">
+<main id="main" class="doc-stream" tabindex="-1">
 ${body}
 </main>
 </body>

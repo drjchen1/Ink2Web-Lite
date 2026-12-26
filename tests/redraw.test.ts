@@ -268,7 +268,7 @@ for (const [i, e] of EXAMPLES.entries()) {
   assert(out.ok, e.name);
   const svg = out.svg;
   assert(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"') && svg.endsWith('</svg>'));
-  assert(svg.includes('role="img"') && svg.includes(`aria-labelledby="fig-${i}-title fig-${i}-desc"`), 'ids are sanitized');
+  assert(svg.includes('role="img"') && svg.includes(`aria-labelledby="fig-${i}-title"`) && svg.includes(`aria-describedby="fig-${i}-desc"`), 'ids are sanitized');
   assert(svg.includes(`<title id="fig-${i}-title">`) && svg.includes(`<desc id="fig-${i}-desc">`));
   assert(!/NaN|Infinity|undefined/.test(svg), `${e.name}: no bad numbers`);
   assert(!svg.includes('\u200B') && !/font-size="\d+%"/.test(svg), `${e.name}: no invisible characters or percent sizes`);
